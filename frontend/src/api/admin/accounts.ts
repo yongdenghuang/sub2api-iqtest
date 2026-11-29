@@ -987,6 +987,43 @@ export async function refreshOpenAIQuota(id: number): Promise<OpenAIQuotaRefresh
   return data
 }
 
+export interface ChatGPTSessionDevice {
+  display_name: string
+  description: string
+  platform: string
+  os_version: string
+  device_model: string
+  clients: string[]
+  is_current_device: boolean
+  is_trusted_device: boolean
+  created_at: number
+  last_signed_in_at: number
+  city: string
+  region: string
+  country: string
+  session_id: string
+  session_id_tail: string
+}
+
+export interface ChatGPTSessions {
+  devices: ChatGPTSessionDevice[]
+  fetched_at: number
+}
+
+/** Devices signed in to the ChatGPT account (Settings → Security → Active sessions). */
+export async function getChatGPTSessions(id: number): Promise<ChatGPTSessions> {
+  const { data } = await apiClient.get<ChatGPTSessions>(`/admin/openai/accounts/${id}/sessions`, { timeout: 60_000 })
+  return data
+}
+
+/** Log the ChatGPT account out of one device; returns the refreshed list. */
+export async function revokeChatGPTSession(id: number, sessionId: string): Promise<ChatGPTSessions> {
+  const { data } = await apiClient.post<ChatGPTSessions>(
+    `/admin/openai/accounts/${id}/sessions/revoke`, { session_id: sessionId }, { timeout: 90_000 }
+  )
+  return data
+}
+
 export async function refreshOpenAIReferrals(id: number): Promise<OpenAIReferralRefreshResult> {
   const { data } = await apiClient.post<OpenAIReferralRefreshResult>(
     `/admin/openai/accounts/${id}/referrals/refresh`
@@ -1191,6 +1228,8 @@ export const accountsAPI = {
   setPrivacy,
   revertProxyFallback,
   refreshOpenAIQuota,
+  getChatGPTSessions,
+  revokeChatGPTSession,
   resetOpenAIQuota,
   createSparkShadow,
   getUpstreamBillingProbeSettings,

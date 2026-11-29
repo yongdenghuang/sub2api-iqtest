@@ -11,6 +11,16 @@ export default {
       issues: { pelican_missing: '无法辨认鹈鹕', bicycle_missing: '自行车关键结构缺失', not_riding: '骑乘关系不成立', major_structure_error: '严重错接、畸形或遮挡' }
     },
 
+    sessions: {
+      menu: '登录设备', title: '登录设备 · {name}',
+      hint: '这个 ChatGPT 账号现在在哪些设备上登录着（ChatGPT 设置 → 安全与登录 → 活动会话）。退出后对方要重新输入密码和验证码。',
+      summary: '{n} 个登录会话', usual: '，大多在 {place}', odd: '；有 {n} 个在别的地方，留意一下是不是你自己',
+      current: 'sub2api 在用', currentHint: '这是 sub2api 调用这个账号的登录，退出它这个账号就用不了了，所以不能退出',
+      lastSeen: '最近 {ago}', firstSeen: '首次 {date}', logout: '退出', loggingOut: '退出中…',
+      confirmTitle: '退出这台设备？', confirmMessage: '让这个账号在这台设备上退出登录：{where}。对方要重新登录。',
+      done: '已退出这台设备', empty: '没有登录着的设备', unknown: '未知设备', refresh: '重新查询', loading: '查询中…',
+      minutes: '{n} 分钟前', hours: '{n} 小时前', days: '{n} 天前'
+    },
     accountOrder: {
       button: '手动排序', title: '调整账号显示顺序',
       hint: '拖动左侧手柄，或用上下按钮调整全部账号。保存后刷新、分页仍保留顺序；不影响调度优先级。',

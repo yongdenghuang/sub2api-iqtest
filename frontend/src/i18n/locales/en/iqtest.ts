@@ -11,6 +11,16 @@ export default {
       issues: { pelican_missing: 'Pelican not recognizable', bicycle_missing: 'Key bicycle structure missing', not_riding: 'Riding relationship absent', major_structure_error: 'Major structural distortion or obstruction' }
     },
 
+    sessions: {
+      menu: 'Signed-in devices', title: 'Signed-in devices · {name}',
+      hint: 'Devices signed in to this ChatGPT account (Settings → Security → Active sessions). Logging a device out makes it sign in again with password and code.',
+      summary: '{n} active sessions', usual: ', mostly in {place}', odd: '; {n} elsewhere — check they are yours',
+      current: 'Used by sub2api', currentHint: 'This is the sign-in sub2api uses for this account; logging it out would disable the account',
+      lastSeen: 'Last {ago}', firstSeen: 'First {date}', logout: 'Log out', loggingOut: 'Logging out…',
+      confirmTitle: 'Log out this device?', confirmMessage: 'Sign this account out on: {where}. It will have to sign in again.',
+      done: 'Device logged out', empty: 'No signed-in devices', unknown: 'Unknown device', refresh: 'Refresh', loading: 'Loading…',
+      minutes: '{n} min ago', hours: '{n} h ago', days: '{n} d ago'
+    },
     accountOrder: {
       button: 'Manual order', title: 'Reorder accounts',
       hint: 'Drag the handle or use the arrows to arrange all accounts. The order persists across refreshes and pages without changing scheduling priority.',
