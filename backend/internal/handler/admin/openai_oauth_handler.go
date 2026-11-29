@@ -555,6 +555,42 @@ func (h *OpenAIOAuthHandler) QuerySessions(c *gin.Context) {
 	response.Success(c, sessions)
 }
 
+// RevokeSession logs the ChatGPT account out of one device (same as "Log out"
+// in Settings → Security → Active sessions). The session sub2api itself uses
+// is refused, since revoking it would disable the account.
+// POST /api/v1/admin/openai/accounts/:id/sessions/revoke {"session_id": "..."}
+func (h *OpenAIOAuthHandler) RevokeSession(c *gin.Context) {
+	if adminaccess.RestrictedFromContext(c.Request.Context()) != nil {
+		response.ErrorFrom(c, infraerrors.NotFound("SCOPED_ACCOUNT_NOT_FOUND", "账户不存在"))
+		return
+	}
+	accountID, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil {
+		response.BadRequest(c, "Invalid account ID")
+		return
+	}
+	var req struct {
+		SessionID string `json:"session_id"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil || strings.TrimSpace(req.SessionID) == "" {
+		response.BadRequest(c, "session_id is required")
+		return
+	}
+	q, ok := h.quotaService.(interface {
+		RevokeSession(context.Context, int64, string) (*service.ChatGPTSessions, error)
+	})
+	if !ok || q == nil {
+		response.BadRequest(c, "openai quota service is not enabled")
+		return
+	}
+	sessions, err := q.RevokeSession(c.Request.Context(), accountID, req.SessionID)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, sessions)
+}
+
 // RefreshQuota queries the rate-limit / quota usage AND persists the reset-credit
 // snapshot so the card can be rehydrated without an upstream round-trip.
 // POST /api/v1/admin/openai/accounts/:id/quota/refresh
