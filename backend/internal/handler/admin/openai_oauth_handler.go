@@ -10,6 +10,7 @@ import (
 
 	"github.com/Wei-Shaw/sub2api/internal/handler/dto"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/adminaccess"
+	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/openai"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -523,6 +524,35 @@ func (h *OpenAIOAuthHandler) QueryQuota(c *gin.Context) {
 	}
 	service.NotifyOpenAIAutoResetCredit(accountID)
 	response.Success(c, usage)
+}
+
+// QuerySessions lists the devices currently signed in to the ChatGPT account
+// (Settings → Security → Active sessions). Read-only: there is deliberately no
+// logout / untrust endpoint here.
+// GET /api/v1/admin/openai/accounts/:id/sessions
+func (h *OpenAIOAuthHandler) QuerySessions(c *gin.Context) {
+	if adminaccess.RestrictedFromContext(c.Request.Context()) != nil {
+		response.ErrorFrom(c, infraerrors.NotFound("SCOPED_ACCOUNT_NOT_FOUND", "账户不存在"))
+		return
+	}
+	accountID, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil {
+		response.BadRequest(c, "Invalid account ID")
+		return
+	}
+	q, ok := h.quotaService.(interface {
+		QuerySessions(context.Context, int64) (*service.ChatGPTSessions, error)
+	})
+	if !ok || q == nil {
+		response.BadRequest(c, "openai quota service is not enabled")
+		return
+	}
+	sessions, err := q.QuerySessions(c.Request.Context(), accountID)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, sessions)
 }
 
 // RefreshQuota queries the rate-limit / quota usage AND persists the reset-credit
