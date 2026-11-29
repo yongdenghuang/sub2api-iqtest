@@ -41,6 +41,7 @@ export default {
       hint: '按糖果 / 鹈鹕最新结果归类：质量失败优先于请求异常；跳过不作质量结论；不受列表筛选影响。',
       failed: '统计加载失败'
     },
+    planFilter: { label: '套餐', no_plus: '隐藏 Plus', all: '全部套餐', pro: '只看 Pro', plus: '只看 Plus' },
     filter: { all: '全部质量状态', quality_fail: '质量异常', infra_error: '请求异常', normal: '质量正常', untested: '尚未测试 / 已跳过' },
     batch: {
       dismiss: '收起结果', failed: '失败', errors: '异常', skipped: '跳过',

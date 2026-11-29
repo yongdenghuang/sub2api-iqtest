@@ -182,6 +182,7 @@ type BulkUpdateAccountsRequest struct {
 
 type BulkUpdateAccountFilters struct {
 	IQQuality   string `json:"iq_quality"`
+	PlanFilter  string `json:"plan_filter"`
 	Platform    string `json:"platform"`
 	Type        string `json:"type"`
 	Status      string `json:"status"`
@@ -2415,6 +2416,7 @@ func toServiceBulkUpdateAccountFilters(filters *BulkUpdateAccountFilters) *servi
 	}
 	return &service.BulkUpdateAccountFilters{
 		IQQuality:   filters.IQQuality,
+		PlanFilter:  filters.PlanFilter,
 		Platform:    filters.Platform,
 		Type:        filters.Type,
 		Status:      filters.Status,

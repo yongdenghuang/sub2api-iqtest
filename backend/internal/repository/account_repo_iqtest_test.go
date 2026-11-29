@@ -126,3 +126,35 @@ func TestIQQualityFilterPostgresParameters(t *testing.T) {
 	require.Equal(t, 1, count)
 	require.NoError(t, mock.ExpectationsWereMet())
 }
+
+func TestPlanFilterHidesPlusBeforePagination(t *testing.T) {
+	db, err := sql.Open("sqlite", ":memory:")
+	require.NoError(t, err)
+	db.SetMaxOpenConns(1)
+	t.Cleanup(func() { _ = db.Close() })
+	_, err = db.Exec(`CREATE TABLE accounts (id INTEGER PRIMARY KEY, credentials TEXT, deleted_at DATETIME);
+ INSERT INTO accounts(id, credentials) VALUES
+ (1, '{"plan_type":"plus"}'), (2, '{"plan_type":"pro"}'), (3, '{}'), (4, '{"plan_type":"Plus"}'),
+ (5, '{"plan_type":"prolite"}'), (6, '{"api_key":"x"}'), (7, '{"plan_type":"team"}');`)
+	require.NoError(t, err)
+	client := dbent.NewClient(dbent.Driver(entsql.OpenDB(dialect.SQLite, db)))
+	for _, tc := range []struct {
+		filter string
+		ids    []int64
+	}{
+		{"", []int64{1, 2, 3, 4, 5, 6, 7}},
+		{iqquality.PlanFilterNoPlus, []int64{2, 3, 5, 6, 7}},
+		{iqquality.PlanFilterPlus, []int64{1, 4}},
+		{iqquality.PlanFilterPro, []int64{2, 5}},
+	} {
+		t.Run(tc.filter, func(t *testing.T) {
+			ctx, err := iqquality.WithPlanFilter(context.Background(), tc.filter)
+			require.NoError(t, err)
+			ids, err := applyIQQualityFilter(ctx, client.Account.Query().Where(dbaccount.DeletedAtIsNil())).Order(dbent.Asc("id")).IDs(ctx)
+			require.NoError(t, err)
+			require.Equal(t, tc.ids, ids)
+		})
+	}
+	_, err = iqquality.WithPlanFilter(context.Background(), "plus' OR 1=1")
+	require.Error(t, err)
+}

@@ -42,5 +42,10 @@ func applyIQQualityFilter(ctx context.Context, q *dbent.AccountQuery) *dbent.Acc
 			}))
 		})
 	}
+	if plan := iqquality.PlanFromContext(ctx); plan != "" {
+		q.Where(func(s *entsql.Selector) {
+			s.Where(entsql.ExprP(iqquality.PlanSQL(plan, s.C(dbaccount.FieldCredentials))))
+		})
+	}
 	return q
 }

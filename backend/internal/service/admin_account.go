@@ -1250,6 +1250,10 @@ func (s *adminServiceImpl) resolveBulkUpdateTargetIDs(ctx context.Context, filte
 	if qualityErr != nil {
 		return nil, infraerrors.BadRequest("INVALID_IQ_FILTER", qualityErr.Error())
 	}
+	ctx, planErr := iqquality.WithPlanFilter(ctx, filters.PlanFilter)
+	if planErr != nil {
+		return nil, infraerrors.BadRequest("INVALID_PLAN_FILTER", planErr.Error())
+	}
 	groupID := int64(0)
 	switch strings.TrimSpace(filters.Group) {
 	case "":

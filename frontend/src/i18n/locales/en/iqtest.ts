@@ -41,6 +41,7 @@ export default {
       hint: 'Latest candy / pelican results; quality failures take priority over request errors. Skips provide no quality conclusion. Table filters do not affect these totals.',
       failed: 'Could not load totals'
     },
+    planFilter: { label: 'Plan', no_plus: 'Hide Plus', all: 'All plans', pro: 'Pro only', plus: 'Plus only' },
     filter: { all: 'All quality states', quality_fail: 'Quality issues', infra_error: 'Request issues', normal: 'Quality normal', untested: 'Untested / skipped' },
     batch: {
       dismiss: 'Dismiss results', failed: 'Failed', errors: 'Errors', skipped: 'Skipped',

@@ -480,6 +480,7 @@ type BulkUpdateAccountsInput struct {
 
 type BulkUpdateAccountFilters struct {
 	IQQuality   string
+	PlanFilter  string
 	Platform    string
 	Type        string
 	Status      string

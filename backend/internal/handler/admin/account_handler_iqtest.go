@@ -19,6 +19,11 @@ func applyAccountIQFilter(c *gin.Context) bool {
 		response.BadRequest(c, err.Error())
 		return false
 	}
+	ctx, err = iqquality.WithPlanFilter(ctx, c.Query("plan_filter"))
+	if err != nil {
+		response.BadRequest(c, err.Error())
+		return false
+	}
 	c.Request = c.Request.WithContext(ctx)
 	return true
 }

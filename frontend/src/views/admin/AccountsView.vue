@@ -659,6 +659,7 @@ type AccountBulkEditTarget =
         group?: string
         search?: string
         iq_quality?: string
+        plan_filter?: string
         privacy_mode?: string
         sort_by?: string
         sort_order?: AccountSortOrder
@@ -749,9 +750,12 @@ const ACCOUNT_FILTER_STORAGE_KEY = 'account-filter-values'
 type AccountFilterValues = {
   platform: string
   status: string
+  plan_filter: string
 }
+// 默认只看 Pro 等非 Plus 账号；选了别的会记住
+const PLAN_FILTER_VALUES = ['', 'no_plus', 'pro', 'plus']
 const loadInitialAccountFilterValues = (): AccountFilterValues => {
-  const fallback: AccountFilterValues = { platform: '', status: '' }
+  const fallback: AccountFilterValues = { platform: '', status: '', plan_filter: 'no_plus' }
   try {
     const raw = localStorage.getItem(ACCOUNT_FILTER_STORAGE_KEY)
     if (!raw) return fallback
@@ -762,7 +766,9 @@ const loadInitialAccountFilterValues = (): AccountFilterValues => {
       platform: typeof values.platform === 'string' && CONCRETE_PLATFORM_OPTIONS.some(option => option.value === values.platform)
         ? values.platform : '',
       status: typeof values.status === 'string' && ['active', 'inactive', 'error', 'rate_limited', 'temp_unschedulable', 'unschedulable'].includes(values.status)
-        ? values.status : ''
+        ? values.status : '',
+      plan_filter: typeof values.plan_filter === 'string' && PLAN_FILTER_VALUES.includes(values.plan_filter)
+        ? values.plan_filter : 'no_plus'
     }
   } catch {
     return fallback
@@ -1306,6 +1312,7 @@ const buildUpstreamBillingRateFilters = () => {
     group: typeof rawParams.group === 'string' ? rawParams.group : '',
     search: typeof rawParams.search === 'string' ? rawParams.search : '',
     iq_quality: typeof rawParams.iq_quality === 'string' ? rawParams.iq_quality : '',
+    plan_filter: typeof rawParams.plan_filter === 'string' ? rawParams.plan_filter : '',
     privacy_mode: typeof rawParams.privacy_mode === 'string' ? rawParams.privacy_mode : '',
     sort_by: sortState.sort_by,
     sort_order: sortState.sort_order
@@ -1416,7 +1423,8 @@ const saveAccountFilterValues = () => {
   try {
     localStorage.setItem(ACCOUNT_FILTER_STORAGE_KEY, JSON.stringify({
       platform: params.platform,
-      status: params.status
+      status: params.status,
+      plan_filter: params.plan_filter ?? 'no_plus'
     }))
   } catch {
     // Filtering must remain available when browser storage is unavailable.
@@ -1598,6 +1606,7 @@ const refreshAccountsIncrementally = async () => {
         type?: string
         status?: string
         iq_quality?: string
+        plan_filter?: string
         privacy_mode?: string
         group?: string
         search?: string
@@ -2213,6 +2222,7 @@ const buildBulkEditFilterSnapshot = () => {
     group: typeof rawParams.group === 'string' ? rawParams.group : '',
     search: typeof rawParams.search === 'string' ? rawParams.search : '',
     iq_quality: typeof rawParams.iq_quality === 'string' ? rawParams.iq_quality : '',
+    plan_filter: typeof rawParams.plan_filter === 'string' ? rawParams.plan_filter : '',
     privacy_mode: typeof rawParams.privacy_mode === 'string' ? rawParams.privacy_mode : '',
     sort_by: typeof rawParams.sort_by === 'string' ? rawParams.sort_by : '',
     sort_order: sortOrder
@@ -2290,6 +2300,7 @@ const buildAccountQueryFilters = () => ({
   status: params.status || '',
   group: params.group || '',
   iq_quality: params.iq_quality || '',
+  plan_filter: params.plan_filter || '',
   privacy_mode: params.privacy_mode || '',
   search: params.search || '',
   sort_by: sortState.sort_by,
@@ -2333,6 +2344,12 @@ const accountMatchesCurrentFilters = (account: Account) => {
     } else if (privacyMode !== filters.privacy_mode) {
       return false
     }
+  }
+  if (filters.plan_filter) {
+    const plan = String(account.credentials?.plan_type ?? '').toLowerCase()
+    if (filters.plan_filter === 'no_plus' && plan === 'plus') return false
+    if (filters.plan_filter === 'plus' && plan !== 'plus') return false
+    if (filters.plan_filter === 'pro' && !plan.startsWith('pro')) return false
   }
   const search = String(filters.search || '').trim().toLowerCase()
   if (search && !account.name.toLowerCase().includes(search)) return false
