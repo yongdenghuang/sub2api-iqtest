@@ -555,6 +555,32 @@ func (h *OpenAIOAuthHandler) QuerySessions(c *gin.Context) {
 	response.Success(c, sessions)
 }
 
+// SessionsSummary returns the signed-in device count per account for the
+// account list (cached for 10 minutes unless fresh is set).
+// POST /api/v1/admin/openai/sessions/summary {"account_ids": [...], "fresh": false}
+func (h *OpenAIOAuthHandler) SessionsSummary(c *gin.Context) {
+	if adminaccess.RestrictedFromContext(c.Request.Context()) != nil {
+		response.ErrorFrom(c, infraerrors.NotFound("SCOPED_ACCOUNT_NOT_FOUND", "账户不存在"))
+		return
+	}
+	var req struct {
+		AccountIDs []int64 `json:"account_ids"`
+		Fresh      bool    `json:"fresh"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil || len(req.AccountIDs) > 200 {
+		response.BadRequest(c, "account_ids is required (at most 200)")
+		return
+	}
+	q, ok := h.quotaService.(interface {
+		SessionsSummary(context.Context, []int64, bool) map[int64]service.ChatGPTSessionsBrief
+	})
+	if !ok || q == nil {
+		response.BadRequest(c, "openai quota service is not enabled")
+		return
+	}
+	response.Success(c, q.SessionsSummary(c.Request.Context(), req.AccountIDs, req.Fresh))
+}
+
 // RevokeSession logs the ChatGPT account out of one device (same as "Log out"
 // in Settings → Security → Active sessions). The session sub2api itself uses
 // is refused, since revoking it would disable the account.

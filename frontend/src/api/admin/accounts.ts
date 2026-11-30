@@ -1021,6 +1021,22 @@ export async function getChatGPTSessions(id: number): Promise<ChatGPTSessions> {
   return data
 }
 
+export interface ChatGPTSessionsBrief {
+  n: number
+  odd: number
+  usual: string
+  fetched_at?: number
+  error?: string
+}
+
+/** Signed-in device counts for the account list (server caches each account for 10 minutes). */
+export async function getChatGPTSessionsSummary(ids: number[], fresh = false): Promise<Record<string, ChatGPTSessionsBrief>> {
+  const { data } = await apiClient.post<Record<string, ChatGPTSessionsBrief>>(
+    '/admin/openai/sessions/summary', { account_ids: ids, fresh }, { timeout: 120_000 }
+  )
+  return data
+}
+
 /** Log the ChatGPT account out of one device; returns the refreshed list. */
 export async function revokeChatGPTSession(id: number, sessionId: string): Promise<ChatGPTSessions> {
   const { data } = await apiClient.post<ChatGPTSessions>(
@@ -1234,6 +1250,7 @@ export const accountsAPI = {
   revertProxyFallback,
   refreshOpenAIQuota,
   getChatGPTSessions,
+  getChatGPTSessionsSummary,
   revokeChatGPTSession,
   resetOpenAIQuota,
   createSparkShadow,

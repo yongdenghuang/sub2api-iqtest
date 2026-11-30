@@ -336,6 +336,9 @@
               <AccountStatusIndicator :account="row" @show-temp-unsched="handleShowTempUnsched" />
             </div>
           </template>
+          <template #cell-devices="{ row }">
+            <ChatGPTSessionsCell :supported="hasChatGPTSessions(row)" :brief="sessionCounts[row.id]" @open="sessionsAcc = row; showSessions = true" />
+          </template>
           <template #cell-iq_status="{ row }">
             <IQStatusCell :states="iqStates[row.id]" />
           </template>
@@ -512,7 +515,7 @@
     <AccountStatsModal :show="showStats" :account="statsAcc" @close="closeStatsModal" />
     <ScheduledTestsPanel :show="showSchedulePanel" :account-id="scheduleAcc?.id ?? null" :model-options="scheduleModelOptions" @close="closeSchedulePanel" />
     <AccountActionMenu :show="menu.show" :account="menu.acc" :anchor-rect="menu.anchorRect" @close="menu.show = false" @test="handleTest" @stats="handleViewStats" @schedule="handleSchedule" @duplicate="handleDuplicateAccount" @reauth="handleReAuth" @refresh-token="handleRefresh" @recover-state="handleRecoverState" @reset-quota="handleResetQuota" @set-privacy="handleSetPrivacy" @create-spark-shadow="handleCreateSparkShadow" @sessions="(a: Account) => { sessionsAcc = a; showSessions = true }" />
-    <ChatGPTSessionsDialog :show="showSessions" :account="sessionsAcc" @close="showSessions = false" />
+    <ChatGPTSessionsDialog :show="showSessions" :account="sessionsAcc" @close="showSessions = false; sessionsRefreshToken++" />
     <SyncFromCrsModal :show="showSync" @close="showSync = false" @synced="reload" />
     <ImportDataModal :show="showImportData" @close="showImportData = false" @imported="handleDataImported" />
     <BulkEditAccountModal
@@ -559,6 +562,8 @@ import TablePageLayout from '@/components/layout/TablePageLayout.vue'
 import DataTable from '@/components/common/DataTable.vue'
 import AccountOrderDialog from './iqtest/AccountOrderDialog.vue'
 import ChatGPTSessionsDialog from './iqtest/ChatGPTSessionsDialog.vue'
+import ChatGPTSessionsCell from './iqtest/ChatGPTSessionsCell.vue'
+import { useChatGPTSessionCounts, hasChatGPTSessions } from './iqtest/useChatGPTSessionCounts'
 import HelpTooltip from '@/components/common/HelpTooltip.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
@@ -1947,6 +1952,7 @@ const allColumns = computed(() => {
     { key: 'platform_type', label: t('admin.accounts.columns.platformType'), sortable: false },
     { key: 'capacity', label: t('admin.accounts.columns.capacity'), sortable: false },
     { key: 'status', label: t('admin.accounts.columns.status'), sortable: true },
+    { key: 'devices', label: t('iqtest.sessions.column'), sortable: false },
     { key: 'iq_status', label: t('iqtest.intelligence.title'), sortable: true },
     { key: 'iqtest', label: t('iqtest.column.title'), sortable: false },
     { key: 'schedulable', label: t('admin.accounts.columns.schedulable'), sortable: true },
@@ -1981,6 +1987,14 @@ const iqStates = useIQAccountStates(
   () => accounts.value,
   () => !hiddenColumns.has('iq_status') || !hiddenColumns.has('iqtest'),
   () => iqRefreshToken.value
+)
+
+// 「设备」一列：登录设备数；关掉登录设备弹窗后重新取（服务器缓存 10 分钟，退出设备后会更新）
+const sessionsRefreshToken = ref(0)
+const sessionCounts = useChatGPTSessionCounts(
+  () => accounts.value,
+  () => !hiddenColumns.has('devices'),
+  () => sessionsRefreshToken.value
 )
 
 const cols = computed(() =>

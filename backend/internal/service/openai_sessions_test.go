@@ -95,3 +95,30 @@ func TestQueryAndRevokeChatGPTSessions(t *testing.T) {
 	require.Equal(t, []string{"us_other"}, revoked)
 	require.Len(t, after.Devices, 1)
 }
+
+func TestChatGPTSessionsSummaryUsesCache(t *testing.T) {
+	calls := 0
+	svc, _ := newSessionsTestService(t, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"devices":[
+ {"session_id":"a","is_current_device":true,"last_signed_in_city":"Honolulu","last_signed_in_country":"US"},
+ {"session_id":"b","last_signed_in_city":"Honolulu","last_signed_in_country":"US"},
+ {"session_id":"c","last_signed_in_city":"Tokyo","last_signed_in_country":"JP"},
+ {"session_id":"d"}]}`))
+	})
+	chatGPTSessionsCache.Lock()
+	chatGPTSessionsCache.m = map[int64]*ChatGPTSessions{}
+	chatGPTSessionsCache.Unlock()
+	ctx := context.Background()
+
+	got := svc.SessionsSummary(ctx, []int64{100, 999}, false)
+	require.Equal(t, ChatGPTSessionsBrief{N: 4, Odd: 1, Usual: "Honolulu, US", FetchedAt: got[100].FetchedAt}, got[100])
+	require.NotEmpty(t, got[999].Error) // 不存在的账号只在它自己那里报错
+	require.Equal(t, 1, calls)
+
+	svc.SessionsSummary(ctx, []int64{100}, false)
+	require.Equal(t, 1, calls) // 10 分钟内用缓存
+	svc.SessionsSummary(ctx, []int64{100}, true)
+	require.Equal(t, 2, calls) // fresh 重新查
+}

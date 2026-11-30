@@ -157,12 +157,12 @@ describe('admin AccountsView IQ status column', () => {
     wrapper.unmount()
   })
 
-  it('places IQ status directly after running status and before detailed tests', async () => {
+  it('places devices and IQ status after running status and before detailed tests', async () => {
     const wrapper = mountView()
     await flushPromises()
     const keys = wrapper.findAll('[data-column]').map(column => column.attributes('data-column'))
     const statusIndex = keys.indexOf('status')
-    expect(keys.slice(statusIndex, statusIndex + 3)).toEqual(['status', 'iq_status', 'iqtest'])
+    expect(keys.slice(statusIndex, statusIndex + 4)).toEqual(['status', 'devices', 'iq_status', 'iqtest'])
     wrapper.unmount()
   })
 

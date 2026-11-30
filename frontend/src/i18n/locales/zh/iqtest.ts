@@ -19,7 +19,9 @@ export default {
       lastSeen: '最近 {ago}', firstSeen: '首次 {date}', logout: '退出', loggingOut: '退出中…',
       confirmTitle: '退出这台设备？', confirmMessage: '让这个账号在这台设备上退出登录：{where}。对方要重新登录。',
       done: '已退出这台设备', empty: '没有登录着的设备', unknown: '未知设备', refresh: '重新查询', loading: '查询中…',
-      minutes: '{n} 分钟前', hours: '{n} 小时前', days: '{n} 天前'
+      minutes: '{n} 分钟前', hours: '{n} 小时前', days: '{n} 天前',
+      column: '设备', cell: '{n} 台', cellOdd: '{n} 异地', cellError: '设备 ?',
+      cellHint: '点开看登录设备，可以退出某台设备', cellOddHint: '有 {n} 个登录不在常用地点（{place}），点开看看'
     },
     accountOrder: {
       button: '手动排序', title: '调整账号显示顺序',

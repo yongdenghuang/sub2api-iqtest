@@ -19,7 +19,9 @@ export default {
       lastSeen: 'Last {ago}', firstSeen: 'First {date}', logout: 'Log out', loggingOut: 'Logging out…',
       confirmTitle: 'Log out this device?', confirmMessage: 'Sign this account out on: {where}. It will have to sign in again.',
       done: 'Device logged out', empty: 'No signed-in devices', unknown: 'Unknown device', refresh: 'Refresh', loading: 'Loading…',
-      minutes: '{n} min ago', hours: '{n} h ago', days: '{n} d ago'
+      minutes: '{n} min ago', hours: '{n} h ago', days: '{n} d ago',
+      column: 'Devices', cell: '{n} devices', cellOdd: '{n} elsewhere', cellError: 'Devices ?',
+      cellHint: 'Open to see signed-in devices and log one out', cellOddHint: '{n} sign-ins are away from the usual place ({place})'
     },
     accountOrder: {
       button: 'Manual order', title: 'Reorder accounts',

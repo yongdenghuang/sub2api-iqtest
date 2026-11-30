@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
@@ -96,7 +97,109 @@ func (s *OpenAIQuotaService) QuerySessions(ctx context.Context, accountID int64)
 		slog.Warn("openai_sessions_query_failed", "account_id", accountID, "status", resp.StatusCode, "body", body)
 		return nil, infraerrors.Newf(mapUpstreamStatus(resp.StatusCode), "OPENAI_SESSIONS_UPSTREAM_ERROR", "upstream returned %d: %s", resp.StatusCode, body)
 	}
-	return normalizeChatGPTSessions(payload), nil
+	out := normalizeChatGPTSessions(payload)
+	chatGPTSessionsCachePut(accountID, out)
+	return out, nil
+}
+
+// ---------- 账号列表上的设备数：缓存 10 分钟，避免每次打开列表都去问 OpenAI ----------
+
+const chatGPTSessionsCacheTTL = 10 * time.Minute
+
+var chatGPTSessionsCache = struct {
+	sync.Mutex
+	m map[int64]*ChatGPTSessions
+}{m: map[int64]*ChatGPTSessions{}}
+
+func chatGPTSessionsCachePut(accountID int64, v *ChatGPTSessions) {
+	chatGPTSessionsCache.Lock()
+	chatGPTSessionsCache.m[accountID] = v
+	chatGPTSessionsCache.Unlock()
+}
+
+func chatGPTSessionsCacheGet(accountID int64) *ChatGPTSessions {
+	chatGPTSessionsCache.Lock()
+	defer chatGPTSessionsCache.Unlock()
+	v := chatGPTSessionsCache.m[accountID]
+	if v == nil || time.Since(time.Unix(v.FetchedAt, 0)) > chatGPTSessionsCacheTTL {
+		return nil
+	}
+	return v
+}
+
+// ChatGPTSessionsBrief 是账号列表上「设备」一列显示的概况。
+// Odd 是登录地点不是最常见地点（Usual）的会话个数。
+type ChatGPTSessionsBrief struct {
+	N         int    `json:"n"`
+	Odd       int    `json:"odd"`
+	Usual     string `json:"usual"`
+	FetchedAt int64  `json:"fetched_at,omitempty"`
+	Error     string `json:"error,omitempty"`
+}
+
+func chatGPTSessionPlace(d ChatGPTSessionDevice) string {
+	parts := make([]string, 0, 3)
+	for _, p := range []string{d.City, d.Region, d.Country} {
+		if p != "" {
+			parts = append(parts, p)
+		}
+	}
+	return strings.Join(parts, ", ")
+}
+
+func briefChatGPTSessions(v *ChatGPTSessions) ChatGPTSessionsBrief {
+	freq := map[string]int{}
+	usual, best := "", 0
+	for _, d := range v.Devices {
+		if p := chatGPTSessionPlace(d); p != "" {
+			freq[p]++
+			if freq[p] > best || (freq[p] == best && p < usual) {
+				usual, best = p, freq[p]
+			}
+		}
+	}
+	odd := 0
+	for _, d := range v.Devices {
+		if p := chatGPTSessionPlace(d); p != "" && p != usual {
+			odd++
+		}
+	}
+	return ChatGPTSessionsBrief{N: len(v.Devices), Odd: odd, Usual: usual, FetchedAt: v.FetchedAt}
+}
+
+// SessionsSummary 给账号列表用：每个账号的登录设备数和异地个数。
+// 10 分钟内查过的直接用缓存；fresh 时全部重新查。某个账号查不了只在它自己那里报错。
+func (s *OpenAIQuotaService) SessionsSummary(ctx context.Context, accountIDs []int64, fresh bool) map[int64]ChatGPTSessionsBrief {
+	out := make(map[int64]ChatGPTSessionsBrief, len(accountIDs))
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, 4)
+	for _, id := range accountIDs {
+		if !fresh {
+			if v := chatGPTSessionsCacheGet(id); v != nil {
+				out[id] = briefChatGPTSessions(v)
+				continue
+			}
+		}
+		wg.Add(1)
+		go func(id int64) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			v, err := s.QuerySessions(ctx, id)
+			b := ChatGPTSessionsBrief{}
+			if err != nil {
+				b.Error = truncate(err.Error(), 160)
+			} else {
+				b = briefChatGPTSessions(v)
+			}
+			mu.Lock()
+			out[id] = b
+			mu.Unlock()
+		}(id)
+	}
+	wg.Wait()
+	return out
 }
 
 // RevokeSession 退出这个 ChatGPT 账号在某台设备上的登录（ChatGPT 设置 → 活动会话 → Log out）。
