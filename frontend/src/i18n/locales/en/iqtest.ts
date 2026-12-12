@@ -5,7 +5,7 @@ export default {
       title: 'Visual scoring rubric', score: 'Visual score', passed: 'Visually passed', failed: 'Failed', unreviewed: 'Not visually reviewed',
       reviewFailed: 'Review failed', reviewer: 'Reviewer account',
       standard: 'Pelican 25, bicycle 25, riding relationship 30, structural coherence 10, readability 10. Passing requires at least 75 total, core scores of 15 / 15 / 18, and no critical defect. AI judgments can be wrong; inspect the evidence.',
-      legacy: 'This historical result only checked SVG structure. Its old structural score is not a visual quality score. Run the pelican test again for visual assessment.',
+      legacy: 'This historical score measures SVG structure only. The image received no visual assessment.',
       reviewFailedHint: 'Visual review did not complete. This is neither a pass nor evidence of poor account quality.',
       pelican: 'Pelican recognition', bicycle: 'Bicycle structure', riding: 'Riding relationship', anatomy: 'Structural coherence', clarity: 'Readability',
       issues: { pelican_missing: 'Pelican not recognizable', bicycle_missing: 'Key bicycle structure missing', not_riding: 'Riding relationship absent', major_structure_error: 'Major structural distortion or obstruction' }
@@ -40,7 +40,7 @@ export default {
     overview: {
       total: '{count} accounts in total', quality: '{count} quality issues', request: '{count} request issues',
       note: 'All accounts · Quality flags do not disable accounts',
-      hint: 'Latest candy / pelican results; quality failures take priority over request errors. Skips provide no quality conclusion. Table filters do not affect these totals.',
+      hint: 'Totals reflect the latest candy test per account. Skipped tests have no quality verdict. Table filters do not affect these totals.',
       failed: 'Could not load totals'
     },
     planFilter: { label: 'Plan', no_plus: 'Hide Plus', all: 'All plans', pro: 'Pro only', plus: 'Plus only' },
@@ -48,18 +48,18 @@ export default {
     batch: {
       dismiss: 'Dismiss results', failed: 'Failed', errors: 'Errors', skipped: 'Skipped',
       button: 'IQ test', title: 'Batch test', running: 'IQ tests running…', submitting: 'Submitting…',
-      progress: '{done}/{total}', hint: 'Runs in the background and survives page refresh. Each account runs both checks with its strongest available model. Pelican images require an additional vision call through a separate OpenAI account. Without a separate reviewer, no pass is awarded.',
+      progress: '{done}/{total}', hint: 'Each selected account runs one candy puzzle with its strongest available model. Progress remains available after a refresh.',
       submitFailed: 'Could not confirm submission. Check run history before retrying to avoid duplicate tests.',
       progressFailed: 'Could not fetch progress. The background run is not cancelled.', retryProgress: 'Refresh progress'
     },
 
     nav: 'IQ Tests',
     title: 'Account IQ Tests',
-    description: 'Send fixed questions to each account on a schedule and flag accounts with abnormal quality (flag only; account status is never changed)',
+    description: 'Scheduled candy tests flag quality issues without changing account status.',
     tabs: { flagged: 'Flagged accounts', plans: 'Plans', runs: 'Runs', events: 'State changes' },
     kind: { candy: 'Candy puzzle', pelican_svg: 'Pelican on a bicycle (SVG)' },
     kindShort: { candy: 'Candy', pelican_svg: 'SVG' },
-    intelligence: { title: 'IQ status', normal: 'Normal', degraded: 'Degraded', unknown: 'Unconfirmed', hint: 'Based on the latest candy test; request errors, skips, or missing tests are unconfirmed. SVG results do not affect this column.' },
+    intelligence: { title: 'IQ status', normal: 'Normal', degraded: 'Degraded', unknown: 'Unconfirmed', hint: 'Based on the latest candy test. Request errors, skips and missing tests leave status unconfirmed.' },
     column: { title: 'IQ test', none: 'Not tested', last: 'Last' },
     outcome: { pass: 'Pass', quality_fail: 'Quality fail', infra_error: 'Test request failed', skipped: 'Skipped' },
     state: { normal: 'Normal', suspect: 'Suspect', flagged: 'Flagged' },
@@ -89,6 +89,7 @@ export default {
     flagged: {
       onlyFlagged: 'Flagged only',
       allKinds: 'All checks',
+      svgHistory: 'Pelican SVG (history)',
       empty: 'No account state yet. Create a plan and run it once.',
       clear: 'Clear flag',
       cleared: 'Flag cleared',
@@ -145,7 +146,9 @@ export default {
       nextRun: 'Next run',
       lastRun: 'Last run',
       never: '—',
-      manualOnly: 'Manual only'
+      manualOnly: 'Manual only',
+      stopped: 'Disabled',
+      convertToCandy: 'Edit to switch to candy'
     },
     run: {
       id: 'Run',

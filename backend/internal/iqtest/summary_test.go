@@ -22,7 +22,7 @@ func TestAccountSummaryCountsAllActiveRowsOnce(t *testing.T) {
  (1,'candy','{"last_outcome":"quality_fail"}'), (1,'pelican_svg','{"last_outcome":"infra_error"}'),
  (2,'candy','{"last_outcome":"pass"}'), (2,'pelican_svg','{"last_outcome":"infra_error"}'),
  (3,'candy','{"last_outcome":"pass"}'), (4,'candy','{"last_outcome":"skipped"}'),
- (6,'candy','{"last_outcome":"quality_fail"}');`)
+ (5,'pelican_svg','{"last_outcome":"quality_fail"}'), (6,'candy','{"last_outcome":"quality_fail"}');`)
 	require.NoError(t, err)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
@@ -33,5 +33,5 @@ func TestAccountSummaryCountsAllActiveRowsOnce(t *testing.T) {
 		Data map[string]int `json:"data"`
 	}
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
-	require.Equal(t, map[string]int{"total": 5, "quality_fail": 1, "infra_error": 1, "normal": 1, "untested": 2}, body.Data)
+	require.Equal(t, map[string]int{"total": 5, "quality_fail": 1, "infra_error": 0, "normal": 2, "untested": 2}, body.Data)
 }

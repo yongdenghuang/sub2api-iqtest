@@ -65,10 +65,9 @@ func (s *Service) getDefaults(c *gin.Context) {
 	response.Success(c, gin.H{
 		"default_model":        AutoModel,
 		"candy_prompt":         DefaultCandyPrompt,
-		"pelican_prompt":       DefaultPelicanPrompt,
 		"policy":               Policy{}.withDefaults(),
 		"min_interval_minutes": minIntervalMinutes,
-		"check_kinds":          []TestKind{TestCandy, TestPelicanSVG},
+		"check_kinds":          []TestKind{TestCandy},
 	})
 }
 
@@ -175,6 +174,10 @@ func (s *Service) runPlan(c *gin.Context) {
 		return
 	} else if err != nil {
 		response.InternalError(c, err.Error())
+		return
+	}
+	if len(p.Checks) == 0 {
+		response.BadRequest(c, errCandyRequired.Error())
 		return
 	}
 	runID, err := s.sched.RunNow(c.Request.Context(), p)
@@ -315,7 +318,7 @@ func (s *Service) listStates(c *gin.Context) {
 // maxStateAccounts caps one by-accounts lookup; the account list pages are smaller.
 const maxStateAccounts = 500
 
-// listStatesByAccounts serves ?ids=1,2,3 with all check states of those accounts.
+// listStatesByAccounts serves ?ids=1,2,3 with the active candy states for the account list.
 func (s *Service) listStatesByAccounts(c *gin.Context) {
 	ids, err := parseIDList(c.Query("ids"), maxStateAccounts)
 	if err != nil {

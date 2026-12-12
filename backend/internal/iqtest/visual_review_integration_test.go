@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
@@ -35,15 +36,34 @@ func TestVisualReviewMigrationRetiresLegacyPasses(t *testing.T) {
  (1,'pelican_svg','{"state":"normal","last_outcome":"pass","recent":[true,true],"consecutive_passes":2}'),
  (1,'candy','{"state":"normal","last_outcome":"pass","recent":[true]}');`)
 	require.NoError(t, err)
-	_, err = db.Exec(`INSERT INTO iq_plans(name,config) VALUES ('old default','{"checks":[{"kind":"candy","model":"gpt-6-astra"},{"kind":"pelican_svg","model":"custom"}]}');`)
+	_, err = db.Exec(`INSERT INTO iq_plans(name,enabled,next_run_at,config) VALUES
+ ('old default', true, now(), '{"checks":[{"kind":"candy","model":"gpt-6-astra"},{"kind":"pelican_svg","model":"custom"}]}'),
+ ('svg only', true, now(), '{"checks":[{"kind":"pelican_svg","prompt":"draw"}]}'),
+ ('mixed disabled', false, NULL, '{"checks":[{"kind":"pelican_svg"},{"kind":"candy","model":"custom","prompt":"puzzle"}]}');`)
 	require.NoError(t, err)
 	store := &Store{db: db}
 	require.NoError(t, store.Migrate(ctx))
 	require.NoError(t, store.Migrate(ctx))
-	var auto, custom string
-	require.NoError(t, db.QueryRow(`SELECT config->'checks'->0->>'model',config->'checks'->1->>'model' FROM iq_plans WHERE name='old default'`).Scan(&auto, &custom))
-	require.Equal(t, AutoModel, auto)
-	require.Equal(t, "custom", custom)
+	plans, err := store.ListPlans(ctx)
+	require.NoError(t, err)
+	require.Len(t, plans, 3)
+	require.Equal(t, []CheckConfig{{Kind: TestCandy, Model: AutoModel}}, plans[0].Checks)
+	require.True(t, plans[0].Enabled)
+	require.NotNil(t, plans[0].NextRunAt)
+	require.Empty(t, plans[1].Checks)
+	require.False(t, plans[1].Enabled)
+	require.Nil(t, plans[1].NextRunAt)
+	require.Equal(t, []CheckConfig{{Kind: TestCandy, Model: "custom", Prompt: "puzzle"}}, plans[2].Checks)
+	require.False(t, plans[2].Enabled)
+	var stalePlans int
+	require.NoError(t, db.QueryRow(`SELECT count(*) FROM iq_plans
+ WHERE config->'checks' @> '[{"kind":"pelican_svg"}]'::jsonb
+ OR (name='svg only' AND (enabled OR next_run_at IS NOT NULL))`).Scan(&stalePlans))
+	require.Zero(t, stalePlans)
+	due, err := store.ListDuePlans(ctx, time.Now().Add(time.Hour))
+	require.NoError(t, err)
+	require.Len(t, due, 1)
+	require.Equal(t, plans[0].ID, due[0].ID)
 	_, err = db.Exec(`SELECT setval(pg_get_serial_sequence('iq_results','id'),100)`)
 	require.NoError(t, err)
 	fresh := &ResultRecord{RunID: 1, AccountID: 1, Result: Result{Kind: TestCandy, Outcome: OutcomePass, Model: "gpt-6-luna"}}

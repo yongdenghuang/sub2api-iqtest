@@ -51,6 +51,10 @@ export interface IQPlan {
   updated_at?: string
 }
 
+// Old results and plans can still include SVG, but new requests run one candy check.
+export type IQCandyCheck = IQCheckConfig & { kind: 'candy' }
+export type IQPlanInput = Partial<Omit<IQPlan, 'checks'>> & { checks: [IQCandyCheck] }
+
 export interface IQRun {
   id: number
   plan_id: number
@@ -145,7 +149,6 @@ export interface IQAccountSummary {
 export interface IQDefaults {
   default_model: string
   candy_prompt: string
-  pelican_prompt: string
   policy: IQPolicy
   min_interval_minutes: number
   check_kinds: IQKind[]
@@ -174,10 +177,10 @@ export const iqtestAPI = {
   async listPlans(): Promise<IQPlan[]> {
     return (await apiClient.get<IQPlan[]>(`${base}/plans`)).data ?? []
   },
-  async createPlan(plan: Partial<IQPlan>): Promise<IQPlan> {
+  async createPlan(plan: IQPlanInput): Promise<IQPlan> {
     return (await apiClient.post<IQPlan>(`${base}/plans`, plan)).data
   },
-  async updatePlan(id: number, plan: Partial<IQPlan>): Promise<IQPlan> {
+  async updatePlan(id: number, plan: IQPlanInput): Promise<IQPlan> {
     return (await apiClient.put<IQPlan>(`${base}/plans/${id}`, plan)).data
   },
   async deletePlan(id: number): Promise<void> {
@@ -186,7 +189,7 @@ export const iqtestAPI = {
   async runPlan(id: number): Promise<{ run_id: number }> {
     return (await apiClient.post<{ run_id: number }>(`${base}/plans/${id}/run`)).data
   },
-  async runAdHoc(body: { account_ids: number[]; checks: IQCheckConfig[] }): Promise<{ run_id: number }> {
+  async runAdHoc(body: { account_ids: number[]; checks: [IQCandyCheck] }): Promise<{ run_id: number }> {
     return (await apiClient.post<{ run_id: number }>(`${base}/runs/adhoc`, body)).data
   },
   async listRuns(page = 1, pageSize = 20, planId?: number): Promise<BasePaginationResponse<IQRun>> {

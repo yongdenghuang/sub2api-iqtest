@@ -41,7 +41,7 @@
           <select v-model="stateFilter.kind" class="input w-56" @change="loadStates(1)">
             <option value="">{{ t('iqtest.flagged.allKinds') }}</option>
             <option value="candy">{{ t('iqtest.kind.candy') }}</option>
-            <option value="pelican_svg">{{ t('iqtest.kind.pelican_svg') }}</option>
+            <option value="pelican_svg">{{ t('iqtest.flagged.svgHistory') }}</option>
           </select>
         </div>
         <div class="overflow-x-auto rounded-lg border border-gray-100 bg-white dark:border-dark-700 dark:bg-dark-800">
@@ -134,17 +134,18 @@
               <tr v-for="p in plans" :key="p.id" class="border-t border-gray-100 dark:border-dark-700">
                 <td class="px-3 py-2">
                   <span class="font-medium text-gray-900 dark:text-white">{{ p.name }}</span>
-                  <span class="badge ml-2" :class="p.enabled ? 'badge-success' : 'badge-gray'">
+                  <span v-if="candyCheck(p)" class="badge ml-2" :class="p.enabled ? 'badge-success' : 'badge-gray'">
                     {{ p.enabled ? t('iqtest.plan.enabled') : t('iqtest.plan.manualOnly') }}
                   </span>
+                  <span v-else class="badge badge-gray ml-2">{{ t('iqtest.plan.stopped') }}</span>
                 </td>
-                <td class="px-3 py-2">{{ p.checks.map((c) => t(`iqtest.kind.${c.kind}`)).join(' / ') }}</td>
+                <td class="px-3 py-2">{{ candyCheck(p) ? t('iqtest.kind.candy') : t('iqtest.plan.convertToCandy') }}</td>
                 <td class="px-3 py-2">{{ scheduleText(p) }}</td>
                 <td class="px-3 py-2">{{ scopeText(p) }}</td>
-                <td class="px-3 py-2 text-xs text-gray-500">{{ p.enabled && p.next_run_at ? formatDateTime(p.next_run_at) : t('iqtest.plan.never') }}</td>
+                <td class="px-3 py-2 text-xs text-gray-500">{{ candyCheck(p) && p.enabled && p.next_run_at ? formatDateTime(p.next_run_at) : t('iqtest.plan.never') }}</td>
                 <td class="px-3 py-2 text-xs text-gray-500">{{ p.last_run_at ? formatDateTime(p.last_run_at) : t('iqtest.plan.never') }}</td>
                 <td class="whitespace-nowrap px-3 py-2 text-right">
-                  <button type="button" class="btn btn-secondary btn-sm" @click="runPlan(p)">{{ t('iqtest.plan.runNow') }}</button>
+                  <button type="button" class="btn btn-secondary btn-sm" :disabled="!candyCheck(p)" @click="runPlan(p)">{{ t('iqtest.plan.runNow') }}</button>
                   <button type="button" class="btn btn-secondary btn-sm ml-1" @click="openEdit(p)">{{ t('common.edit') }}</button>
                   <button type="button" class="btn btn-danger btn-sm ml-1" @click="askDelete(p)">{{ t('common.delete') }}</button>
                 </td>
@@ -263,37 +264,31 @@
         </div>
 
         <fieldset class="space-y-3">
-          <legend class="input-label">{{ t('iqtest.plan.checks') }}</legend>
-          <div v-for="k in kinds" :key="k" class="rounded-lg border border-gray-200 p-3 dark:border-dark-600">
-            <label class="inline-flex items-center gap-2 text-sm font-medium text-gray-800 dark:text-gray-200">
-              <input v-model="form.checks[k].on" type="checkbox" />
-              {{ t(`iqtest.kind.${k}`) }}
-            </label>
-            <div v-if="form.checks[k].on" class="mt-3 grid grid-cols-1 gap-3 md:grid-cols-3">
-              <div v-if="k === 'candy'" class="md:col-span-3">
-                <label class="input-label">{{ t('iqtest.plan.candyMode') }}</label>
-                <select v-model="form.checks[k].candy_mode" class="input">
-                  <option value="anywhere">{{ t('iqtest.plan.candyAnywhere') }}</option>
-                  <option value="final">{{ t('iqtest.plan.candyFinal') }}</option>
-                </select>
-              </div>
-              <div class="md:col-span-3">
-                <label class="input-label">{{ t('iqtest.plan.customPrompt') }}</label>
-                <textarea v-model="form.checks[k].prompt" rows="3" class="input" :placeholder="k === 'candy' ? defaults?.candy_prompt : defaults?.pelican_prompt"></textarea>
-              </div>
-              <div>
-                <label class="input-label">{{ t('iqtest.plan.model') }}</label>
-                <input v-model="form.checks[k].model" class="input" :placeholder="t('iqtest.plan.autoModel')" />
-                <p class="mt-1 text-xs text-gray-500">{{ t('iqtest.plan.modelHint') }}</p>
-              </div>
-              <div>
-                <label class="input-label">{{ t('iqtest.plan.maxTokens') }}</label>
-                <input v-model.number="form.checks[k].max_tokens" type="number" min="0" max="64000" class="input" />
-              </div>
-              <div>
-                <label class="input-label">{{ t('iqtest.plan.timeout') }}</label>
-                <input v-model.number="form.checks[k].timeout_seconds" type="number" min="0" max="900" class="input" />
-              </div>
+          <legend class="input-label">{{ t('iqtest.kind.candy') }}</legend>
+          <div class="grid grid-cols-1 gap-3 rounded-lg border border-gray-200 p-3 dark:border-dark-600 md:grid-cols-3">
+            <div class="md:col-span-3">
+              <label class="input-label">{{ t('iqtest.plan.candyMode') }}</label>
+              <select v-model="form.candy.candy_mode" class="input">
+                <option value="anywhere">{{ t('iqtest.plan.candyAnywhere') }}</option>
+                <option value="final">{{ t('iqtest.plan.candyFinal') }}</option>
+              </select>
+            </div>
+            <div class="md:col-span-3">
+              <label class="input-label">{{ t('iqtest.plan.customPrompt') }}</label>
+              <textarea v-model="form.candy.prompt" rows="3" class="input" :placeholder="defaults?.candy_prompt"></textarea>
+            </div>
+            <div>
+              <label class="input-label">{{ t('iqtest.plan.model') }}</label>
+              <input v-model="form.candy.model" class="input" :placeholder="t('iqtest.plan.autoModel')" />
+              <p class="mt-1 text-xs text-gray-500">{{ t('iqtest.plan.modelHint') }}</p>
+            </div>
+            <div>
+              <label class="input-label">{{ t('iqtest.plan.maxTokens') }}</label>
+              <input v-model.number="form.candy.max_tokens" type="number" min="0" max="64000" class="input" />
+            </div>
+            <div>
+              <label class="input-label">{{ t('iqtest.plan.timeout') }}</label>
+              <input v-model.number="form.candy.timeout_seconds" type="number" min="0" max="900" class="input" />
             </div>
           </div>
         </fieldset>
@@ -438,11 +433,12 @@ import { extractApiErrorMessage } from '@/utils/apiError'
 import { formatIQDateTime as formatDateTime } from './time'
 import iqtestAPI from '@/api/admin/iqtest'
 import type {
-  IQCheckConfig,
+  IQCandyCheck,
   IQDefaults,
   IQEvent,
   IQKind,
   IQPlan,
+  IQPlanInput,
   IQResult,
   IQRun,
   IQStateRow
@@ -460,7 +456,6 @@ const { t } = useI18n()
 const appStore = useAppStore()
 
 const tabs: Tab[] = ['flagged', 'plans', 'runs', 'events']
-const kinds: IQKind[] = ['candy', 'pelican_svg']
 const route = useRoute()
 const router = useRouter()
 const routeTab = () => tabs.includes(route.query.tab as Tab) ? route.query.tab as Tab : 'flagged'
@@ -471,7 +466,7 @@ const defaults = ref<IQDefaults | null>(null)
 
 // ---------- data ----------
 const states = ref<IQStateRow[]>([])
-const stateFilter = reactive({ flagged: false, kind: '' as '' | IQKind })
+const stateFilter = reactive({ flagged: false, kind: 'candy' as '' | IQKind })
 const statePage = reactive({ page: 1, size: 20, total: 0 })
 const plans = ref<IQPlan[]>([])
 const runs = ref<IQRun[]>([])
@@ -567,8 +562,11 @@ function scopeText(p: IQPlan) {
 }
 
 // ---------- plan editor ----------
+function candyCheck(p: IQPlan) {
+  return p.checks?.find(c => c.kind === 'candy')
+}
+
 interface CheckForm {
-  on: boolean
   prompt: string
   model: string
   max_tokens: number
@@ -576,7 +574,6 @@ interface CheckForm {
   candy_mode: 'anywhere' | 'final'
 }
 const blankCheck = (): CheckForm => ({
-  on: false,
   prompt: '',
   model: defaults.value?.default_model ?? 'auto',
   max_tokens: 0,
@@ -588,7 +585,7 @@ function blankForm() {
   return {
     name: '',
     enabled: false,
-    checks: { candy: { ...blankCheck(), on: true }, pelican_svg: blankCheck() } as Record<IQKind, CheckForm>,
+    candy: blankCheck(),
     schedule_type: 'interval' as 'interval' | 'cron',
     interval_minutes: 360,
     cron_expr: '',
@@ -641,7 +638,8 @@ function openEdit(p: IQPlan) {
   editingId.value = p.id
   const f = blankForm()
   f.name = p.name
-  f.enabled = p.enabled
+  const c = candyCheck(p)
+  f.enabled = !!c && p.enabled
   f.schedule_type = p.schedule_type
   f.interval_minutes = p.interval_minutes || 360
   f.cron_expr = p.cron_expr || ''
@@ -654,10 +652,8 @@ function openEdit(p: IQPlan) {
   f.max_requests_per_run = p.max_requests_per_run
   f.jitter_seconds = p.jitter_seconds
   f.keep_results = p.keep_results
-  f.checks.candy.on = false
-  for (const c of p.checks) {
-    f.checks[c.kind] = {
-      on: true,
+  if (c) {
+    f.candy = {
       prompt: c.prompt ?? '',
       model: c.model?.trim() || defaults.value?.default_model || 'auto',
       max_tokens: c.max_tokens ?? 0,
@@ -687,32 +683,21 @@ function removeAccount(id: number) {
   form.account_ids = form.account_ids.filter((x) => x !== id)
 }
 
-function buildChecks(): IQCheckConfig[] {
-  const out: IQCheckConfig[] = []
-  for (const k of kinds) {
-    const c = form.checks[k]
-    if (!c.on) continue
-    const item: IQCheckConfig = { kind: k }
-    if (c.prompt.trim()) item.prompt = c.prompt
-    if (c.model.trim()) item.model = c.model.trim()
-    if (c.max_tokens > 0) item.max_tokens = c.max_tokens
-    if (c.timeout_seconds > 0) item.timeout_seconds = c.timeout_seconds
-    if (k === 'candy') item.candy_mode = c.candy_mode
-    out.push(item)
-  }
-  return out
+function buildCandyCheck(): IQCandyCheck {
+  const c = form.candy
+  const check: IQCandyCheck = { kind: 'candy', candy_mode: c.candy_mode }
+  if (c.prompt.trim()) check.prompt = c.prompt
+  if (c.model.trim()) check.model = c.model.trim()
+  if (c.max_tokens > 0) check.max_tokens = c.max_tokens
+  if (c.timeout_seconds > 0) check.timeout_seconds = c.timeout_seconds
+  return check
 }
 
 async function savePlan() {
-  const checks = buildChecks()
-  if (!checks.length) {
-    appStore.showError(t('iqtest.plan.checks'))
-    return
-  }
-  const body: Partial<IQPlan> = {
+  const body: IQPlanInput = {
     name: form.name,
     enabled: form.enabled,
-    checks,
+    checks: [buildCandyCheck()],
     schedule_type: form.schedule_type,
     interval_minutes: form.schedule_type === 'interval' ? form.interval_minutes : undefined,
     cron_expr: form.schedule_type === 'cron' ? form.cron_expr : undefined,
@@ -741,6 +726,7 @@ async function savePlan() {
 }
 
 async function runPlan(p: IQPlan) {
+  if (!candyCheck(p)) return
   try {
     await iqtestAPI.runPlan(p.id)
     appStore.showSuccess(t('iqtest.plan.started'))

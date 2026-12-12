@@ -87,8 +87,8 @@ func TestIQQualityFilterBeforePagination(t *testing.T) {
 		filter string
 		ids    []int64
 	}{
-		{"", []int64{1, 2, 3, 4, 5, 6, 7}}, {"quality_fail", []int64{3, 6}},
-		{"infra_error", []int64{4}}, {"normal", []int64{2, 7}}, {"untested", []int64{1, 5}},
+		{"", []int64{1, 2, 3, 4, 5, 6, 7}}, {"quality_fail", []int64{3}},
+		{"infra_error", []int64{4}}, {"normal", []int64{2, 7}}, {"untested", []int64{1, 5, 6}},
 	} {
 		t.Run(tc.filter, func(t *testing.T) {
 			ctx, err := iqquality.WithFilter(context.Background(), tc.filter)

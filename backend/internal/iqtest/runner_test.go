@@ -77,15 +77,16 @@ func TestRunCheckCandyWrongAnswer(t *testing.T) {
 	}
 }
 
-func TestRunCheckPelican(t *testing.T) {
-	f := fakeTester{fn: func(c *gin.Context, _ int64, _, _ string) error {
-		emit(c, service.TestEvent{Type: "content", Text: "```svg\n" + goodSVG + "\n```"})
-		emit(c, service.TestEvent{Type: "test_complete", Success: true})
-		return nil
-	}}
-	res := RunCheck(context.Background(), f, 7, CheckConfig{Kind: TestPelicanSVG})
-	if res.Outcome != OutcomeSkipped || res.Reason != ReasonVisualReviewRequired || res.Score != 0 {
-		t.Fatalf("want unreviewed without visual score, got %s/%s score=%d", res.Outcome, res.Reason, res.Score)
+func TestRunCheckRejectsDisabledKindsBeforeCallingUpstream(t *testing.T) {
+	for _, kind := range []TestKind{TestPelicanSVG, "unknown"} {
+		f := fakeTester{fn: func(*gin.Context, int64, string, string) error {
+			t.Error("disabled check reached upstream")
+			return nil
+		}}
+		res := RunCheck(context.Background(), f, 7, CheckConfig{Kind: kind, Prompt: "old custom prompt"})
+		require.Equal(t, OutcomeSkipped, res.Outcome)
+		require.Equal(t, ReasonCheckDisabled, res.Reason)
+		require.Zero(t, res.Requests)
 	}
 }
 
@@ -123,23 +124,21 @@ func TestCheckEligibility(t *testing.T) {
 }
 
 func TestRunCheckDefaultModel(t *testing.T) {
-	for _, kind := range []TestKind{TestCandy, TestPelicanSVG} {
-		for _, tc := range []struct{ model, want string }{
-			{"", "gpt-6-astra"}, {"  ", "gpt-6-astra"}, {" custom-model ", "custom-model"},
-		} {
-			t.Run(string(kind)+"/"+tc.model, func(t *testing.T) {
-				var got string
-				tester := fakeTester{fn: func(c *gin.Context, _ int64, model, _ string) error {
-					got = model
-					emit(c, service.TestEvent{Type: "content", Text: "21"})
-					emit(c, service.TestEvent{Type: "test_complete", Success: true})
-					return nil
-				}}
-				RunCheck(context.Background(), tester, 7, CheckConfig{Kind: kind, Model: tc.model})
-				if got != tc.want {
-					t.Fatalf("model=%q want=%q", got, tc.want)
-				}
-			})
-		}
+	for _, tc := range []struct{ model, want string }{
+		{"", "gpt-6-astra"}, {"  ", "gpt-6-astra"}, {" custom-model ", "custom-model"},
+	} {
+		t.Run(tc.model, func(t *testing.T) {
+			var got string
+			tester := fakeTester{fn: func(c *gin.Context, _ int64, model, _ string) error {
+				got = model
+				emit(c, service.TestEvent{Type: "content", Text: "21"})
+				emit(c, service.TestEvent{Type: "test_complete", Success: true})
+				return nil
+			}}
+			RunCheck(context.Background(), tester, 7, CheckConfig{Kind: TestCandy, Model: tc.model})
+			if got != tc.want {
+				t.Fatalf("model=%q want=%q", got, tc.want)
+			}
+		})
 	}
 }

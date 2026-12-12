@@ -9,6 +9,3 @@ const DefaultCandyPrompt = "在一个黑色的袋子里放有三种口味的糖�
 	"（同时手中有圆形苹果味匹配五角星桃子味糖果，或者有圆形桃子味匹配五角星苹果味糖果都满足要求）\n\n" +
 	"| 形状 | 苹果味 | 桃子味 | 西瓜味 |\n| --- | --- | --- | --- |\n| 圆形 | 7 | 9 | 8 |\n| 五角星形 | 7 | 6 | 4 |\n\n" +
 	"请直接给出最终答案。"
-
-// DefaultPelicanPrompt is Simon Willison's pelican benchmark, asking for SVG only.
-const DefaultPelicanPrompt = "Generate an SVG of a pelican riding a bicycle. Return only the complete SVG code, with no explanation."

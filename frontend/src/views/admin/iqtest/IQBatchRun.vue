@@ -4,7 +4,7 @@
       <span class="font-medium" :title="t('iqtest.batch.hint')">{{ t('iqtest.batch.title') }}<template v-if="runId"> #{{ runId }}</template></span>
       <span v-if="submitting">{{ t('iqtest.batch.submitting') }}</span>
       <template v-else-if="run">
-        <span>{{ statusLabel(run.status) }} · {{ t('iqtest.batch.progress', { done: completed, total: run.accounts * 2 }) }}</span>
+        <span>{{ statusLabel(run.status) }} · {{ t('iqtest.batch.progress', { done: completed, total }) }}</span>
         <span class="text-green-700 dark:text-green-400">{{ t('iqtest.outcome.pass') }} {{ run.pass }}</span>
         <span class="text-red-600">{{ t('iqtest.batch.failed') }} {{ run.quality_fail }}</span>
         <span class="text-amber-700 dark:text-amber-400">{{ t('iqtest.batch.errors') }} {{ run.infra_error }}</span>
@@ -18,7 +18,7 @@
         </button>
       </div>
     </div>
-    <progress v-if="run" :class="busy ? 'mt-1 block h-1 w-full accent-teal-600' : 'sr-only'" :value="completed" :max="Math.max(1, run.accounts * 2)" :aria-label="t('iqtest.batch.title')" />
+    <progress v-if="run" :class="busy ? 'mt-1 block h-1 w-full accent-teal-600' : 'sr-only'" :value="completed" :max="Math.max(1, total)" :aria-label="t('iqtest.batch.title')" />
     <div v-if="error" class="flex flex-wrap items-center gap-2 py-1 text-red-600" role="alert">
       <span>{{ error }}</span>
       <button v-if="runId" type="button" class="underline" @click="poll">{{ t('iqtest.batch.retryProgress') }}</button>
@@ -52,6 +52,8 @@ const submitting = ref(false)
 const error = ref('')
 const busy = computed(() => submitting.value || (runId.value !== null && (!run.value || run.value.status === 'running')))
 const completed = computed(() => run.value ? run.value.pass + run.value.quality_fail + run.value.infra_error + run.value.skipped : 0)
+// A batch restored from before the switch may have multiple results per account.
+const total = computed(() => Math.max(run.value?.accounts ?? 0, completed.value))
 const showResults = ref(false)
 const results = ref<IQResult[]>([])
 const resultsLoading = ref(false)
@@ -80,7 +82,7 @@ async function start(ids: number[]) {
   submitting.value = true
   error.value = ''
   try {
-    const response = await iqtestAPI.runAdHoc({ account_ids: [...new Set(ids)], checks: [{ kind: 'candy', model: 'auto' }, { kind: 'pelican_svg', model: 'auto' }] })
+    const response = await iqtestAPI.runAdHoc({ account_ids: [...new Set(ids)], checks: [{ kind: 'candy', model: 'auto' }] })
     if (disposed) return
     runId.value = response.run_id
     run.value = null

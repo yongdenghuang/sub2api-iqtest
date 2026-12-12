@@ -26,21 +26,21 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers() })
 
 describe('batch IQ testing', () => {
-  it('submits both tests for only the selected IDs, prevents repeat clicks and polls through completion', async () => {
+  it('submits one candy test per selected ID, prevents repeat clicks and polls through completion', async () => {
     const wrapper = mount(IQBatchRun, { global: globalOptions })
     const start = wrapper.vm.start([17, 31, 17])
     void wrapper.vm.start([99])
     await start
     expect(iqtestAPI.runAdHoc).toHaveBeenCalledTimes(1)
-    expect(iqtestAPI.runAdHoc).toHaveBeenCalledWith({ account_ids: [17,31], checks: [{kind:'candy',model:'auto'}, {kind:'pelican_svg',model:'auto'}] })
+    expect(iqtestAPI.runAdHoc).toHaveBeenCalledWith({ account_ids: [17,31], checks: [{ kind: 'candy', model: 'auto' }] })
     expect(wrapper.vm.busy).toBe(true)
     expect(wrapper.get('progress').attributes('value')).toBe('1')
-    expect(wrapper.get('progress').attributes('max')).toBe('4')
-    vi.mocked(iqtestAPI.getRun).mockResolvedValue(run({ status:'done', pass:2, infra_error:1, skipped:1 }))
+    expect(wrapper.get('progress').attributes('max')).toBe('2')
+    vi.mocked(iqtestAPI.getRun).mockResolvedValue(run({ status: 'done', pass: 1, skipped: 1 }))
     await vi.advanceTimersByTimeAsync(3000)
     await flushPromises()
     expect(wrapper.vm.busy).toBe(false)
-    expect(wrapper.get('progress').attributes('value')).toBe('4')
+    expect(wrapper.get('progress').attributes('value')).toBe('2')
     expect(wrapper.emitted('updated')).toHaveLength(2)
     await vi.advanceTimersByTimeAsync(9000)
     expect(iqtestAPI.getRun).toHaveBeenCalledTimes(2)
@@ -50,7 +50,7 @@ describe('batch IQ testing', () => {
     const wrapper = mount(IQBatchRun, { global: globalOptions })
     await wrapper.vm.start([17])
     expect(wrapper.find('[aria-label="iqtest.batch.dismiss"]').exists()).toBe(false)
-    vi.mocked(iqtestAPI.getRun).mockResolvedValue(run({ status: 'done', accounts: 1, pass: 2 }))
+    vi.mocked(iqtestAPI.getRun).mockResolvedValue(run({ status: 'done', accounts: 1, pass: 1 }))
     await vi.advanceTimersByTimeAsync(3000)
     await flushPromises()
     expect(wrapper.get('progress').classes()).toContain('sr-only')
@@ -58,6 +58,17 @@ describe('batch IQ testing', () => {
     expect(wrapper.find('.iq-batch-strip').exists()).toBe(false)
     expect(sessionStorage.getItem('iqtest-account-batch-run')).toBeNull()
     expect(iqtestAPI.runAdHoc).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+
+  it('shows the full count for a restored legacy batch without running another test', async () => {
+    sessionStorage.setItem('iqtest-account-batch-run', '12')
+    vi.mocked(iqtestAPI.getRun).mockResolvedValue(run({ status: 'done', accounts: 2, pass: 2, infra_error: 1, skipped: 1 }))
+    const wrapper = mount(IQBatchRun, { global: globalOptions })
+    await flushPromises()
+    expect(wrapper.get('progress').attributes('max')).toBe('4')
+    expect(wrapper.get('progress').attributes('value')).toBe('4')
+    expect(iqtestAPI.runAdHoc).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 

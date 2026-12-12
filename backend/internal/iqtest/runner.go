@@ -19,13 +19,12 @@ const DefaultModel = openai.DefaultTestModel
 
 // CheckConfig describes one check inside a plan. Zero values select defaults.
 type CheckConfig struct {
-	Kind           TestKind   `json:"kind"`
-	Prompt         string     `json:"prompt,omitempty"`          // empty = built-in prompt
-	Model          string     `json:"model,omitempty"`           // empty/auto = strongest available per account (engine)
-	MaxTokens      int        `json:"max_tokens,omitempty"`      // Claude test path only
-	TimeoutSeconds int        `json:"timeout_seconds,omitempty"` // per request
-	CandyMode      CandyMode  `json:"candy_mode,omitempty"`
-	SVG            SVGOptions `json:"svg,omitempty"`
+	Kind           TestKind  `json:"kind"`
+	Prompt         string    `json:"prompt,omitempty"`          // empty = built-in prompt
+	Model          string    `json:"model,omitempty"`           // empty/auto = strongest available per account (engine)
+	MaxTokens      int       `json:"max_tokens,omitempty"`      // Claude test path only
+	TimeoutSeconds int       `json:"timeout_seconds,omitempty"` // per request
+	CandyMode      CandyMode `json:"candy_mode,omitempty"`
 }
 
 func (c CheckConfig) withDefaults() CheckConfig {
@@ -33,30 +32,17 @@ func (c CheckConfig) withDefaults() CheckConfig {
 	if c.Model == "" {
 		c.Model = DefaultModel
 	}
-	switch c.Kind {
-	case TestCandy:
-		if c.Prompt == "" {
-			c.Prompt = DefaultCandyPrompt
-		}
-		if c.MaxTokens <= 0 {
-			c.MaxTokens = 4096
-		}
-		if c.TimeoutSeconds <= 0 {
-			c.TimeoutSeconds = 180
-		}
-		if c.CandyMode == "" {
-			c.CandyMode = CandyModeAnywhere
-		}
-	case TestPelicanSVG:
-		if c.Prompt == "" {
-			c.Prompt = DefaultPelicanPrompt
-		}
-		if c.MaxTokens <= 0 {
-			c.MaxTokens = 8192
-		}
-		if c.TimeoutSeconds <= 0 {
-			c.TimeoutSeconds = 300
-		}
+	if c.Prompt == "" {
+		c.Prompt = DefaultCandyPrompt
+	}
+	if c.MaxTokens <= 0 {
+		c.MaxTokens = 4096
+	}
+	if c.TimeoutSeconds <= 0 {
+		c.TimeoutSeconds = 180
+	}
+	if c.CandyMode == "" {
+		c.CandyMode = CandyModeAnywhere
 	}
 	return c
 }
@@ -64,6 +50,9 @@ func (c CheckConfig) withDefaults() CheckConfig {
 // RunCheck asks exactly one account to answer one check and returns the verdict.
 // It never selects or switches accounts, and it never retries on another one.
 func RunCheck(ctx context.Context, tester AccountTester, accountID int64, cfg CheckConfig) Result {
+	if cfg.Kind != TestCandy {
+		return Result{Kind: cfg.Kind, Outcome: OutcomeSkipped, Reason: ReasonCheckDisabled, Detail: "only candy tests are enabled"}
+	}
 	cfg = cfg.withDefaults()
 	out := RunPinned(ctx, tester, PinnedRequest{
 		AccountID: accountID,
@@ -72,24 +61,10 @@ func RunCheck(ctx context.Context, tester AccountTester, accountID int64, cfg Ch
 		MaxTokens: cfg.MaxTokens,
 		Timeout:   time.Duration(cfg.TimeoutSeconds) * time.Second,
 	})
-	switch cfg.Kind {
-	case TestCandy:
-		r := JudgeCandy(out, cfg.CandyMode)
-		r.Requests = 1
-		r.Model = firstNonEmpty(out.Model, cfg.Model)
-		return r
-	case TestPelicanSVG:
-		r := JudgeSVG(out, cfg.SVG)
-		r.Requests = 1
-		r.Model = firstNonEmpty(out.Model, cfg.Model)
-		return r
-	}
-	return Result{
-		Kind:    cfg.Kind,
-		Outcome: OutcomeSkipped,
-		Reason:  ReasonPlatformUnsupported,
-		Detail:  "unknown check kind",
-	}
+	r := JudgeCandy(out, cfg.CandyMode)
+	r.Requests = 1
+	r.Model = firstNonEmpty(out.Model, cfg.Model)
+	return r
 }
 
 // Eligibility says whether an account can be tested right now.

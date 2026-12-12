@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/lib/pq" // PostgreSQL driver (already a dependency of the project)
@@ -117,6 +118,18 @@ var migrations = []string{
 	 THEN jsonb_set(c,'{model}','"auto"'::jsonb) ELSE c END ORDER BY ord)
 	 FROM jsonb_array_elements(config->'checks') WITH ORDINALITY AS x(c,ord)
 	)) WHERE jsonb_typeof(config->'checks')='array' AND jsonb_array_length(config->'checks')>0;`,
+	`-- Retire only the SVG schedule. Keep the original candy configuration,
+	-- next run and history. An SVG-only plan remains editable but inactive.
+	WITH retired AS (
+	 SELECT id, jsonb_path_query_array(config->'checks', '$[*] ? (@.kind != "pelican_svg")') AS checks
+	 FROM iq_plans WHERE config->'checks' @> '[{"kind":"pelican_svg"}]'::jsonb
+	)
+	UPDATE iq_plans p SET
+	 config = jsonb_set(p.config, '{checks}', retired.checks),
+	 enabled = p.enabled AND retired.checks <> '[]'::jsonb,
+	 next_run_at = CASE WHEN retired.checks <> '[]'::jsonb THEN p.next_run_at END,
+	 updated_at = now()
+	FROM retired WHERE p.id = retired.id;`,
 }
 
 const migrationLockKey = 7392011
@@ -232,6 +245,11 @@ func scanPlan(r rowScanner) (*Plan, error) {
 		t := last.Time
 		p.LastRunAt = &t
 	}
+	// Also handle legacy rows written by an older instance after migration.
+	p.Checks = slices.DeleteFunc(p.Checks, func(c CheckConfig) bool { return c.Kind == TestPelicanSVG })
+	if len(p.Checks) == 0 {
+		p.Enabled, p.NextRunAt = false, nil
+	}
 	return p, nil
 }
 
@@ -293,7 +311,8 @@ func (s *Store) ListPlans(ctx context.Context) ([]*Plan, error) {
 
 func (s *Store) ListDuePlans(ctx context.Context, now time.Time) ([]*Plan, error) {
 	return s.queryPlans(ctx, `SELECT `+planCols+` FROM iq_plans
-		WHERE enabled AND next_run_at IS NOT NULL AND next_run_at <= $1 ORDER BY next_run_at`, now)
+		WHERE enabled AND next_run_at IS NOT NULL AND next_run_at <= $1
+		AND config->'checks' @> '[{"kind":"candy"}]'::jsonb ORDER BY next_run_at`, now)
 }
 
 func (s *Store) queryPlans(ctx context.Context, q string, args ...any) ([]*Plan, error) {
@@ -590,15 +609,14 @@ func (s *Store) ListStates(ctx context.Context, flaggedOnly bool, kind string, l
 	return out, total, err
 }
 
-// ListStatesByAccounts returns every check state of the given accounts, for
-// showing results next to the official account list.
+// ListStatesByAccounts excludes retired checks from the live account list.
 func (s *Store) ListStatesByAccounts(ctx context.Context, accountIDs []int64) ([]*StateRow, error) {
 	if len(accountIDs) == 0 {
 		return []*StateRow{}, nil
 	}
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT account_id, kind, account_name, platform, plan_id, state, flagged FROM iq_account_state
-		 WHERE account_id = ANY($1) ORDER BY account_id, kind`, pq.Array(accountIDs))
+		 WHERE account_id = ANY($1) AND kind = 'candy' ORDER BY account_id`, pq.Array(accountIDs))
 	if err != nil {
 		return nil, err
 	}

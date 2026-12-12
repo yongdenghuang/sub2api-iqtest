@@ -1,15 +1,9 @@
 package iqtest
 
 import (
-	"context"
-	"encoding/base64"
-	"errors"
-	"os"
 	"strings"
 	"testing"
 
-	"github.com/Wei-Shaw/sub2api/internal/service"
-	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
 
@@ -50,108 +44,6 @@ func TestVisualRubricGates(t *testing.T) {
 			} else {
 				require.NoError(t, err)
 			}
-		})
-	}
-}
-
-func TestEngineVisualReviewUsesPixelsAndDifferentAccount(t *testing.T) {
-	repo := newMemRepo()
-	a, b := acct(1), acct(2)
-	a.Platform, b.Platform = service.PlatformOpenAI, service.PlatformOpenAI
-	raw, err := os.ReadFile("testdata/broken_pelican.svg")
-	require.NoError(t, err)
-	// This real regression image reached 100 in the old structural heuristic.
-	structural := CheckSVG(string(raw), SVGOptions{})
-	require.True(t, structural.Passed)
-	require.Equal(t, 100, structural.Score)
-	calls := []int64{}
-	e := newTestEngine(repo, []*service.Account{a, b}, fakeTester{fn: func(c *gin.Context, id int64, model, prompt string) error {
-		calls = append(calls, id)
-		ov, ok := c.Get(service.AccountTestOverrideKey)
-		require.True(t, ok)
-		override, ok := ov.(service.AccountTestOverride)
-		require.True(t, ok)
-		text := string(raw)
-		if id == 2 {
-			require.Equal(t, DefaultModel, model)
-			require.Contains(t, prompt, "major_structure_error")
-			require.True(t, strings.HasPrefix(override.ImageDataURL, "data:image/png;base64,"))
-			pixels, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(override.ImageDataURL, "data:image/png;base64,"))
-			require.NoError(t, err)
-			require.Equal(t, "\x89PNG\r\n\x1a\n", string(pixels[:8]))
-			text = strings.Replace(validVisualJSON, `"critical_errors":[]`, `"critical_errors":["major_structure_error"]`, 1)
-		} else {
-			require.Empty(t, override.ImageDataURL)
-		}
-		emit(c, service.TestEvent{Type: "content", Text: text})
-		emit(c, service.TestEvent{Type: "test_complete", Success: true})
-		return nil
-	}})
-	p := newPlan()
-	p.Checks = []CheckConfig{{Kind: TestPelicanSVG}}
-	p.ScopeType = ScopeAccounts
-	p.AccountIDs = []int64{1}
-	stats := runOnce(t, e, p)
-	require.Equal(t, []int64{1, 2}, calls)
-	require.Equal(t, 2, stats.Requests)
-	require.Equal(t, 1, stats.QualityFail)
-	require.Zero(t, stats.Pass)
-	require.Equal(t, ReasonVisualMismatch, repo.results[0].Reason)
-	metrics, ok := repo.results[0].Metrics.(SVGReviewMetrics)
-	require.True(t, ok)
-	require.Equal(t, "completed", metrics.Visual.Status)
-	require.NotEmpty(t, metrics.Visual.ImageSHA256)
-}
-
-func TestVisualReviewFailureIsNotPassOrQualityFailure(t *testing.T) {
-	for _, scenario := range []string{"missing reviewer", "review request fails", "invalid review", "render fails", "budget exhausted", "reviewer degraded"} {
-		t.Run(scenario, func(t *testing.T) {
-			repo := newMemRepo()
-			a, b := acct(1), acct(2)
-			a.Platform, b.Platform = service.PlatformOpenAI, service.PlatformOpenAI
-			accounts := []*service.Account{a, b}
-			if scenario == "missing reviewer" {
-				accounts = accounts[:1]
-			}
-			if scenario == "reviewer degraded" {
-				repo.states[skey(2, TestCandy)] = &StateRow{AccountState: AccountState{LastOutcome: OutcomeQualityFail}}
-			}
-			calls := 0
-			e := newTestEngine(repo, accounts, fakeTester{fn: func(c *gin.Context, id int64, _, _ string) error {
-				calls++
-				text := goodSVG
-				if id == 2 {
-					if scenario == "review request fails" {
-						emit(c, service.TestEvent{Type: "error", Error: "API returned 429"})
-						return nil
-					}
-					text = "not a rubric"
-				}
-				emit(c, service.TestEvent{Type: "content", Text: text})
-				emit(c, service.TestEvent{Type: "test_complete", Success: true})
-				return nil
-			}})
-			e.renderSVG = func(context.Context, string) ([]byte, int, int, error) {
-				if scenario == "render fails" {
-					return nil, 0, 0, errors.New("render failed")
-				}
-				return []byte("png"), 768, 512, nil
-			}
-			p := newPlan()
-			p.Checks = []CheckConfig{{Kind: TestPelicanSVG}}
-			p.ScopeType = ScopeAccounts
-			p.AccountIDs = []int64{1}
-			if scenario == "budget exhausted" {
-				p.MaxRequestsPerRun = 1
-			}
-			st := runOnce(t, e, p)
-			require.Zero(t, st.Pass)
-			require.Zero(t, st.QualityFail)
-			require.Equal(t, 1, st.InfraError)
-			require.Equal(t, ReasonReviewError, repo.results[0].Reason)
-			require.Zero(t, repo.results[0].Score)
-			require.Empty(t, repo.states[skey(1, TestPelicanSVG)].Recent)
-			require.Equal(t, calls, st.Requests)
 		})
 	}
 }

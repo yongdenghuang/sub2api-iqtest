@@ -36,7 +36,7 @@ type Repo interface {
 // RunStats are the counters of one run.
 type RunStats struct {
 	Accounts    int `json:"accounts"`
-	Requests    int `json:"requests"` // generation and visual-review upstream calls
+	Requests    int `json:"requests"` // upstream calls, including model fallbacks
 	Pass        int `json:"pass"`
 	QualityFail int `json:"quality_fail"`
 	InfraError  int `json:"infra_error"`
@@ -50,13 +50,11 @@ type Prepared struct {
 	Trigger        string
 	Accounts       []*service.Account
 	RecoveryChecks map[int64]map[TestKind]bool
-	reserved       int64 // request budget counter
-	reviewers      []*service.Account
-	reviewError    string
+	reserved       int64       // request budget counter
+	check          CheckConfig // one candy check, frozen at preparation
 }
 
-// Engine pins generation to each target account and chooses a separate healthy
-// account for visual review; failed generation is never rerouted.
+// Engine pins each candy request to its target account.
 type Engine struct {
 	repo             Repo
 	accounts         AccountSource
@@ -65,11 +63,10 @@ type Engine struct {
 	modelPreferences *modelPreferences
 	now              func() time.Time
 	sleep            func(ctx context.Context, d time.Duration) bool
-	renderSVG        func(context.Context, string) ([]byte, int, int, error)
 }
 
 func NewEngine(repo Repo, accounts AccountSource, tester AccountTester) *Engine {
-	return &Engine{repo: repo, accounts: accounts, tester: tester, now: time.Now, sleep: sleepCtx, renderSVG: defaultSVGRenderer, modelPreferences: newModelPreferences()}
+	return &Engine{repo: repo, accounts: accounts, tester: tester, now: time.Now, sleep: sleepCtx, modelPreferences: newModelPreferences()}
 }
 
 func sleepCtx(ctx context.Context, d time.Duration) bool {
@@ -155,6 +152,10 @@ func containsFold(list []string, v string) bool {
 
 // Prepare resolves accounts and creates the run row.
 func (e *Engine) Prepare(ctx context.Context, p *Plan, trigger string) (*Prepared, error) {
+	check, err := p.candyCheck()
+	if err != nil {
+		return nil, err
+	}
 	accounts, err := e.ResolveAccounts(ctx, p)
 	if err != nil {
 		return nil, err
@@ -163,20 +164,10 @@ func (e *Engine) Prepare(ctx context.Context, p *Plan, trigger string) (*Prepare
 	if err != nil {
 		return nil, err
 	}
-	pr := &Prepared{Plan: p, RunID: runID, Trigger: trigger, Accounts: accounts}
-	for _, check := range p.Checks {
-		if check.Kind == TestPelicanSVG {
-			pr.reviewers, err = e.reviewerCandidates(ctx)
-			if err != nil {
-				pr.reviewError = "could not load visual reviewer accounts"
-			}
-			break
-		}
-	}
-	return pr, nil
+	return &Prepared{Plan: p, RunID: runID, Trigger: trigger, Accounts: accounts, check: check}, nil
 }
 
-// Execute runs every check on every prepared account and finishes the run row.
+// Execute runs the prepared candy check on each account and finishes the run row.
 func (e *Engine) Execute(ctx context.Context, pr *Prepared) RunStats {
 	p := pr.Plan
 	stats := RunStats{Accounts: len(pr.Accounts)}
@@ -232,31 +223,26 @@ loop:
 }
 
 func (e *Engine) runAccount(ctx context.Context, pr *Prepared, a *service.Account, count func(Result)) {
-	if pr.RecoveryChecks != nil && (!a.Schedulable || (a.AutoPauseOnExpired && a.ExpiresAt != nil && !a.ExpiresAt.After(e.now()))) {
-		return
-	}
-	for _, chk := range pr.Plan.Checks {
-		if pr.RecoveryChecks != nil {
-			if !pr.RecoveryChecks[a.ID][chk.Kind] {
-				continue
-			}
-			// A normal scheduled/manual run may have finished since the probe.
-			// Never repeat a check whose latest result has already recovered.
-			st, ok, err := e.repo.GetState(ctx, a.ID, chk.Kind)
-			if err != nil || !ok || !quotaBlocked(st) {
-				continue
-			}
-		}
-		if ctx.Err() != nil {
+	if pr.RecoveryChecks != nil {
+		if !pr.RecoveryChecks[a.ID][TestCandy] || !a.Schedulable || (a.AutoPauseOnExpired && a.ExpiresAt != nil && !a.ExpiresAt.After(e.now())) {
 			return
 		}
-		res := e.checkOne(ctx, pr, a, chk)
-		if res.Outcome == OutcomeInfraError && res.Reason == ReasonCancelled && ctx.Err() != nil {
-			return // shutting down: do not record half-finished work
+		// A normal scheduled/manual run may have finished since the probe.
+		// Never repeat a check whose latest result has already recovered.
+		st, ok, err := e.repo.GetState(ctx, a.ID, TestCandy)
+		if err != nil || !ok || !quotaBlocked(st) {
+			return
 		}
-		count(res)
-		e.record(ctx, pr, a, res)
 	}
+	if ctx.Err() != nil {
+		return
+	}
+	res := e.checkOne(ctx, pr, a, pr.check)
+	if res.Outcome == OutcomeInfraError && res.Reason == ReasonCancelled && ctx.Err() != nil {
+		return // shutting down: do not record half-finished work
+	}
+	count(res)
+	e.record(ctx, pr, a, res)
 }
 
 func (e *Engine) checkOne(ctx context.Context, pr *Prepared, a *service.Account, chk CheckConfig) Result {
@@ -306,7 +292,7 @@ func (e *Engine) checkOne(ctx context.Context, pr *Prepared, a *service.Account,
 		}
 	}
 	res.Requests, res.DurationMs = requests, duration
-	return e.reviewSVG(ctx, pr, a.ID, res)
+	return res
 }
 
 func (e *Engine) record(ctx context.Context, pr *Prepared, a *service.Account, res Result) {

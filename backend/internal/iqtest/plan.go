@@ -61,6 +61,31 @@ type Plan struct {
 	UpdatedAt time.Time  `json:"updated_at"`
 }
 
+var errCandyRequired = errors.New("a candy check is required; pelican SVG testing has been disabled")
+
+// candyCheck accepts older clients and stored plans containing both checks.
+// Never turn an SVG-only request into a paid candy request.
+func (p *Plan) candyCheck() (CheckConfig, error) {
+	var candy CheckConfig
+	for _, c := range p.Checks {
+		switch c.Kind {
+		case TestPelicanSVG:
+			continue
+		case TestCandy:
+			if candy.Kind == TestCandy {
+				return CheckConfig{}, fmt.Errorf("duplicate check %q", c.Kind)
+			}
+			candy = c
+		default:
+			return CheckConfig{}, fmt.Errorf("unknown check kind %q", c.Kind)
+		}
+	}
+	if candy.Kind != TestCandy {
+		return CheckConfig{}, errCandyRequired
+	}
+	return candy, nil
+}
+
 // Normalize validates the plan and fills defaults. It does not touch the
 // schedule timestamps.
 func (p *Plan) Normalize() error {
@@ -72,36 +97,25 @@ func (p *Plan) Normalize() error {
 		return errors.New("name is too long (max 100)")
 	}
 
-	if len(p.Checks) == 0 {
-		return errors.New("at least one check is required")
+	c, err := p.candyCheck()
+	if err != nil {
+		return err
 	}
-	seen := map[TestKind]bool{}
-	for i := range p.Checks {
-		c := &p.Checks[i]
-		switch c.Kind {
-		case TestCandy, TestPelicanSVG:
-		default:
-			return fmt.Errorf("unknown check kind %q", c.Kind)
-		}
-		if seen[c.Kind] {
-			return fmt.Errorf("duplicate check %q", c.Kind)
-		}
-		seen[c.Kind] = true
-		if len(c.Prompt) > 8000 {
-			return errors.New("prompt is too long (max 8000 bytes)")
-		}
-		if c.TimeoutSeconds < 0 || c.TimeoutSeconds > 900 {
-			return errors.New("timeout_seconds must be between 0 and 900")
-		}
-		if c.MaxTokens < 0 || c.MaxTokens > 64000 {
-			return errors.New("max_tokens must be between 0 and 64000")
-		}
-		switch c.CandyMode {
-		case "", CandyModeAnywhere, CandyModeFinal:
-		default:
-			return fmt.Errorf("unknown candy_mode %q", c.CandyMode)
-		}
+	if len(c.Prompt) > 8000 {
+		return errors.New("prompt is too long (max 8000 bytes)")
 	}
+	if c.TimeoutSeconds < 0 || c.TimeoutSeconds > 900 {
+		return errors.New("timeout_seconds must be between 0 and 900")
+	}
+	if c.MaxTokens < 0 || c.MaxTokens > 64000 {
+		return errors.New("max_tokens must be between 0 and 64000")
+	}
+	switch c.CandyMode {
+	case "", CandyModeAnywhere, CandyModeFinal:
+	default:
+		return fmt.Errorf("unknown candy_mode %q", c.CandyMode)
+	}
+	p.Checks = []CheckConfig{c}
 
 	switch p.ScheduleType {
 	case ScheduleCron:

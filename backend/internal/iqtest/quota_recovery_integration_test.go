@@ -25,7 +25,7 @@ func TestQuotaRecoveryPersistenceAndRetryBackoff(t *testing.T) {
 	_, err = db.Exec(`CREATE TABLE accounts (id BIGINT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', platform TEXT NOT NULL DEFAULT 'openai',
 	 type TEXT NOT NULL DEFAULT 'oauth',status TEXT NOT NULL DEFAULT 'active',schedulable BOOLEAN NOT NULL DEFAULT true,
 	 parent_account_id BIGINT,auto_pause_on_expired BOOLEAN NOT NULL DEFAULT true,expires_at TIMESTAMPTZ,deleted_at TIMESTAMPTZ,rate_limit_reset_at TIMESTAMPTZ,extra JSONB NOT NULL DEFAULT '{}');
-	 INSERT INTO accounts(id) VALUES(1),(2),(3),(4),(5);
+	 INSERT INTO accounts(id) VALUES(1),(2),(3),(4),(5),(6);
 	 UPDATE accounts SET rate_limit_reset_at=now()+interval '3 days' WHERE id=1;
 	 UPDATE accounts SET schedulable=false WHERE id=3;
 	 UPDATE accounts SET status='error' WHERE id=4;`)
@@ -43,12 +43,21 @@ func TestQuotaRecoveryPersistenceAndRetryBackoff(t *testing.T) {
 		require.NoError(t, s.UpsertState(ctx, &StateRow{AccountID: id, Kind: TestCandy, PlanID: planID,
 			AccountState: AccountState{LastOutcome: OutcomeInfraError, LastReason: ReasonQuotaExhausted, UpdatedAt: time.Now()}}))
 	}
+	// A legacy SVG failure must neither cause a probe nor piggyback on a candy retry.
+	for _, id := range []int64{1, 6} {
+		require.NoError(t, s.UpsertState(ctx, &StateRow{AccountID: id, Kind: TestPelicanSVG,
+			AccountState: AccountState{LastOutcome: OutcomeInfraError, LastReason: ReasonQuotaExhausted, UpdatedAt: time.Now()}}))
+	}
 	ids, err := s.quotaRecoveryCandidates(ctx)
 	require.NoError(t, err)
 	require.Equal(t, []int64{1, 2}, ids)
 	checks, err := s.quotaBlockedChecks(ctx, 1)
 	require.NoError(t, err)
 	require.Len(t, checks, 1)
+	require.Equal(t, TestCandy, checks[0].Kind)
+	checks, err = s.quotaBlockedChecks(ctx, 6)
+	require.NoError(t, err)
+	require.Empty(t, checks)
 	checks, err = s.quotaBlockedChecks(ctx, 5)
 	require.NoError(t, err)
 	require.Empty(t, checks, "disabled plans must not retry")

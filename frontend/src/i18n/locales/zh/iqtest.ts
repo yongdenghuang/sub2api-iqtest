@@ -5,7 +5,7 @@ export default {
       title: '视觉评分标准', score: '视觉评分', passed: '视觉通过', failed: '不合格', unreviewed: '未视觉审核',
       reviewFailed: '审核失败', reviewer: '评审账号',
       standard: '鹈鹕 25 分、自行车 25 分、骑乘关系 30 分、轮廓完整性 10 分、可读性 10 分。总分至少 75，前三项至少 15 / 15 / 18，且无严重结构问题才能通过。AI 评分仍可能存在误判，可结合分项理由检查。',
-      legacy: '这条历史记录只做了 SVG 结构检查，尚未经过看图评分。旧结构分不代表画面质量，请重新运行鹈鹕测试获取视觉结果。',
+      legacy: '这条历史记录只做了 SVG 结构检查，尚未经过看图评分。旧结构分不代表画面质量。',
       reviewFailedHint: '视觉评审未成功完成，本次不判通过，也不据此认定账号质量异常。',
       pelican: '鹈鹕辨识度', bicycle: '自行车结构', riding: '骑乘关系', anatomy: '轮廓完整性', clarity: '画面可读性',
       issues: { pelican_missing: '无法辨认鹈鹕', bicycle_missing: '自行车关键结构缺失', not_riding: '骑乘关系不成立', major_structure_error: '严重错接、畸形或遮挡' }
@@ -40,7 +40,7 @@ export default {
     overview: {
       total: '账号 {count}', quality: '质量异常 {count}', request: '请求异常 {count}',
       note: '全局统计 · 质量异常只标记，不自动停用',
-      hint: '按糖果 / 鹈鹕最新结果归类：质量失败优先于请求异常；跳过不作质量结论；不受列表筛选影响。',
+      hint: '按每个账号最近一次糖果测试统计。跳过的测试不作质量判断。列表筛选不影响统计结果。',
       failed: '统计加载失败'
     },
     planFilter: { label: '套餐', no_plus: '隐藏 Plus', all: '全部套餐', pro: '只看 Pro', plus: '只看 Plus' },
@@ -48,18 +48,18 @@ export default {
     batch: {
       dismiss: '收起结果', failed: '失败', errors: '异常', skipped: '跳过',
       button: '智商测试', title: '批量测试', running: '智商测试中…', submitting: '正在提交…',
-      progress: '{done}/{total}', hint: '任务在后台执行，刷新页面后可继续查看。每个账号使用其最强可用模型执行两项测试；鹈鹕生成后另用独立 OpenAI 账号的可用视觉模型看图评分，额外调用一次模型。没有独立评审账号时不会判通过。',
+      progress: '{done}/{total}', hint: '每个所选账号只测一道糖果题，自动选择该账号最强的可用模型。刷新页面后可继续查看进度。',
       submitFailed: '未能确认任务是否已提交，请先查看运行记录，避免重复测试。',
       progressFailed: '获取进度失败；后台任务不会因此取消。', retryProgress: '刷新进度'
     },
 
     nav: '智商测试',
     title: '账号智商测试',
-    description: '按计划逐账号发送固定题目，标记质量异常的账号（默认只标记，不改账号状态）',
+    description: '按计划逐个账号测试糖果题，质量异常只标记，不改账号状态。',
     tabs: { flagged: '异常账号', plans: '测试计划', runs: '运行记录', events: '状态变更' },
     kind: { candy: '糖果题', pelican_svg: '鹈鹕骑自行车 SVG' },
     kindShort: { candy: '糖果', pelican_svg: 'SVG' },
-    intelligence: { title: '智商状态', normal: '正常', degraded: '降智', unknown: '待确认', hint: '依据最近一次糖果测试；请求异常、跳过或未测试时待确认，SVG 结果不影响此列' },
+    intelligence: { title: '智商状态', normal: '正常', degraded: '降智', unknown: '待确认', hint: '依据最近一次糖果测试。请求异常、跳过或未测试时显示待确认。' },
     column: { title: '智商测试', none: '未测试', last: '最近' },
     outcome: { pass: '通过', quality_fail: '质量失败', infra_error: '测试请求失败', skipped: '已跳过' },
     state: { normal: '正常', suspect: '可疑', flagged: '已标记' },
@@ -89,6 +89,7 @@ export default {
     flagged: {
       onlyFlagged: '只看已标记',
       allKinds: '全部测试项',
+      svgHistory: '鹈鹕 SVG（历史）',
       empty: '暂无账号状态，先创建计划并运行一次',
       clear: '清除标记',
       cleared: '已清除标记',
@@ -145,7 +146,9 @@ export default {
       nextRun: '下次运行',
       lastRun: '上次运行',
       never: '—',
-      manualOnly: '仅手动'
+      manualOnly: '仅手动',
+      stopped: '已停用',
+      convertToCandy: '编辑后可改为糖果题'
     },
     run: {
       id: '运行',

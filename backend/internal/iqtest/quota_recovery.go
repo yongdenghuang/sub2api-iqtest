@@ -39,7 +39,7 @@ func (s *Store) quotaRecoveryCandidates(ctx context.Context) ([]int64, error) {
 	 AND (NOT a.auto_pause_on_expired OR a.expires_at IS NULL OR a.expires_at > now())
 	 AND (a.rate_limit_reset_at > now() OR EXISTS (
 	  SELECT 1 FROM iq_account_state st LEFT JOIN iq_plans p ON p.id=st.plan_id
-	  WHERE st.account_id=a.id AND (st.plan_id=0 OR p.enabled)
+	  WHERE st.account_id=a.id AND st.kind='candy' AND (st.plan_id=0 OR p.enabled)
 	  AND st.state->>'last_outcome' IN ('infra_error','skipped')
 	  AND st.state->>'last_reason' IN ('quota_exhausted','rate_limited','cooling_down')
 	 )) ORDER BY a.extra->>'iqtest_quota_checked_at' NULLS FIRST, a.id LIMIT 100`)
@@ -61,7 +61,7 @@ func (s *Store) quotaRecoveryCandidates(ctx context.Context) ([]int64, error) {
 func (s *Store) quotaBlockedChecks(ctx context.Context, accountID int64) ([]quotaBlockedCheck, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT st.account_id, st.plan_id, st.kind FROM iq_account_state st
 	 LEFT JOIN iq_plans p ON p.id=st.plan_id
-	 WHERE st.account_id=$1 AND (st.plan_id=0 OR p.enabled)
+	 WHERE st.account_id=$1 AND st.kind='candy' AND (st.plan_id=0 OR p.enabled)
 	 AND st.state->>'last_outcome' IN ('infra_error','skipped')
 	 AND st.state->>'last_reason' IN ('quota_exhausted','rate_limited','cooling_down')
 	 AND NOT EXISTS (
@@ -154,6 +154,9 @@ loop:
 func (s *Scheduler) launchQuotaRecovery(ctx context.Context, pending []quotaBlockedCheck) {
 	byPlan := map[int64]map[int64]map[TestKind]bool{}
 	for _, check := range pending {
+		if check.Kind != TestCandy {
+			continue
+		}
 		if byPlan[check.PlanID] == nil {
 			byPlan[check.PlanID] = map[int64]map[TestKind]bool{}
 		}
@@ -163,7 +166,7 @@ func (s *Scheduler) launchQuotaRecovery(ctx context.Context, pending []quotaBloc
 		byPlan[check.PlanID][check.AccountID][check.Kind] = true
 	}
 	for planID, checks := range byPlan {
-		p := &Plan{Name: "额度恢复补测", ScopeType: ScopeAccounts, Checks: []CheckConfig{{Kind: TestCandy, Model: AutoModel}, {Kind: TestPelicanSVG, Model: AutoModel}}}
+		p := &Plan{Name: "额度恢复补测", ScopeType: ScopeAccounts, Checks: []CheckConfig{{Kind: TestCandy, Model: AutoModel}}}
 		if planID != 0 {
 			var err error
 			p, err = s.store.GetPlan(ctx, planID)

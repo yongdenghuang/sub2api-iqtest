@@ -5,7 +5,7 @@ type TestKind string
 
 const (
 	TestCandy      TestKind = "candy"
-	TestPelicanSVG TestKind = "pelican_svg"
+	TestPelicanSVG TestKind = "pelican_svg" // historical results and legacy plan input only
 )
 
 // Outcome is the top-level result of one check on one account.
@@ -53,6 +53,7 @@ const (
 	ReasonUnknownError     Reason = "unknown_error"
 
 	// skipped
+	ReasonCheckDisabled       Reason = "check_disabled"
 	ReasonAccountDisabled     Reason = "account_disabled"
 	ReasonConcurrencyFull     Reason = "concurrency_full"
 	ReasonPlatformUnsupported Reason = "platform_unsupported"
