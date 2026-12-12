@@ -2,7 +2,7 @@ name: IQTest upstream sync
 
 on:
   schedule:
-    - cron: '31 22 * * *' # Every day at 06:31 Asia/Shanghai
+    - cron: '31 4,10,16,22 * * *' # Every six hours
   workflow_dispatch:
 
 permissions:
