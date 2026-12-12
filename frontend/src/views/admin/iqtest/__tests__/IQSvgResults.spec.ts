@@ -48,23 +48,15 @@ describe('account SVG results', () => {
     detail.unmount()
   })
 
-  it('opens the latest real SVG from the account badge, then shows the exact historical row clicked', async () => {
-    const wrapper = mount(IQAccountCell, { props: { states: [state] }, global: globalOptions })
+  it('shows only candy in the account list even when SVG history exists', async () => {
+    vi.mocked(iqtestAPI.listAccountResults).mockResolvedValue([{ ...result(12), kind: 'candy' }])
+    const wrapper = mount(IQAccountCell, { props: { states: [state, { ...state, kind: 'candy' }] }, global: globalOptions })
+    expect(wrapper.findAll('button')).toHaveLength(1)
+    expect(wrapper.get('button').text()).toContain(zh.iqtest.kindShort.candy)
     await wrapper.get('button').trigger('click')
     await flushPromises()
-    expect(iqtestAPI.listAccountResults).toHaveBeenCalledWith(102, 'pelican_svg', 5)
-    expect(iqtestAPI.getResult).toHaveBeenLastCalledWith(12)
-    expect(imageSource(wrapper)).toContain('fill="red"')
-    await wrapper.findAll('tbody tr')[1].trigger('click')
-    await flushPromises()
-    expect(iqtestAPI.getResult).toHaveBeenLastCalledWith(11)
-    expect(imageSource(wrapper)).toContain('fill="blue"')
-    expect(imageSource(wrapper)).not.toContain('```')
-    // The view button also works for keyboard activation without a duplicate row request.
-    const previousCalls = vi.mocked(iqtestAPI.getResult).mock.calls.length
-    await wrapper.findAll('tbody tr')[0].get('button').trigger('click')
-    await flushPromises()
-    expect(iqtestAPI.getResult).toHaveBeenCalledTimes(previousCalls + 1)
+    expect(iqtestAPI.listAccountResults).toHaveBeenCalledWith(102, 'candy', 100)
+    expect(iqtestAPI.getResult).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 
@@ -177,9 +169,10 @@ describe('visual quality verdicts', () => {
     expect(wrapper.find('.badge-danger').exists()).toBe(true)
     wrapper.unmount()
   })
-  it('does not show an unreviewed account row as normal or green history', () => {
+  it('shows the untested placeholder when an account has only SVG results', () => {
     const wrapper = mount(IQAccountCell, { props: { states: [{ ...state, last_outcome: 'skipped', last_reason: 'visual_review_required' }] }, global: globalOptions })
-    expect(wrapper.get('button').text()).toContain(zh.iqtest.visual.unreviewed)
+    expect(wrapper.text()).toContain(zh.iqtest.column.none)
+    expect(wrapper.find('button').exists()).toBe(false)
     expect(wrapper.find('.badge-success, .bg-green-500').exists()).toBe(false)
     wrapper.unmount()
   })
@@ -193,8 +186,8 @@ describe('test model and actionable errors', () => {
     const detail = mount(IQResultDetail, { props: { result: { ...result(12), kind, model: 'gpt-6-luna' } } })
     expect(detail.get('[data-iq-model]').text()).toContain('gpt-6-luna')
   })
-  it.each(['candy', 'pelican_svg'] as const)('shows the actual %s failure instead of infrastructure error', kind => {
-    const wrapper = mount(IQAccountCell, { props: { states: [{ ...state, kind, last_outcome: 'infra_error', last_reason: 'auth_expired' }] }, global: globalOptions })
+  it('shows the actual candy failure instead of infrastructure error', () => {
+    const wrapper = mount(IQAccountCell, { props: { states: [{ ...state, kind: 'candy', last_outcome: 'infra_error', last_reason: 'auth_expired' }] }, global: globalOptions })
     expect(wrapper.get('button').text()).toContain(zh.iqtest.reason.auth_expired)
     expect(wrapper.get('button').text()).not.toContain('基础设施错误')
     expect(wrapper.get('.badge').classes()).toContain('badge-warning')
